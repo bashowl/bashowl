@@ -8,3 +8,9 @@ One line for each choice, newest last.
 - Commands that change only the current shell, such as `cd` and `alias`, are kind 4: nothing is lost when the terminal closes.
 - docs/coverage.md is written by hand until version 0.2, which makes it from one list.
 - The dim line for commands without a preview is a box in 0.2, because it needs that list.
+- `find -delete` is previewed by the same `find`, with `-delete` swapped for printing the name in the same place, so find itself decides what matches.
+- `find -delete` gets no preview when a match depends on what is already gone: `-quit`, `-links`, `-xtype` other than `l`, folders inside each other, or `-empty` on a folder that empties on the way.
+- `rm` and `chmod` work through their names in order, so the preview does too. When a name goes through a link or `..`, the answer is "no preview".
+- `sed -i` with a file that comes up twice, or that is also another one's backup, gets no preview: the second pass reads what the first one wrote.
+- Every run of tests/truth.py also tries a fixed list, `KNOWN`, with every mistake we made once. A random test alone can miss them.
+- The web page's demo knows `-delete` only at the end of the line, and says so otherwise.

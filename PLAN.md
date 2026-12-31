@@ -20,7 +20,7 @@ This box is never ticked for good. It comes back with each version.
 
 ## 0.1 Trust
 
-- [ ] The wrong previews listed in docs/coverage.md are fixed: `find` with something after `-delete`, `rm -d d/* d`, `chmod` on a
+- [x] The wrong previews listed in docs/coverage.md are fixed: `find` with something after `-delete`, `rm -d d/* d`, `chmod` on a
   folder and then a file in it, `sed -i` with the same file twice, and `rm -I`.
   Check: each has a test that fails without its fix, and the list in docs/coverage.md is empty.
 - [ ] The random tests make up what they never tried: options in any order, the same file twice, a folder together with what is in it.

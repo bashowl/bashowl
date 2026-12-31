@@ -25,7 +25,7 @@ This box is never ticked for good. It comes back with each version.
   Check: each has a test that fails without its fix, and the list in docs/coverage.md is empty.
 - [x] The random tests make up what they never tried: options in any order, the same file twice, a folder together with what is in it.
   Check: with the fixes taken out, `make check-debian` finds the mistakes above by itself.
-- [ ] Deletions are compared with real runs on Debian 12, 13 and testing.
+- [x] Deletions are compared with real runs on Debian 12, 13 and testing.
   Check: `make check-debian` passes three times in a row with new seeds. It includes commands that delete files.
 - [x] There are test images with git and sudo for all three systems, made from a file in this repository.
   Check: the git previews are compared on Debian too, in the image that has git, and an ordinary user can run `sudo true` in the image.

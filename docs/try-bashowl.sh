@@ -690,6 +690,8 @@ _owl_place() { # cp|mv : works out where each source lands
     elif [[ -e $t || -L $t ]]; then
       if [[ $verb == mv ]]; then over+=("$t"); moved+=("$s" "$t")
       elif [[ -L $t && ( ! -e $t || -L $s ) ]]; then why="$t is a link"; return
+      elif [[ -L $t && ! $root && ! -w $t ]] && _owl_has f force; then     # cp -f can't open the file behind the link, so it deletes the link
+        note+=("$t is a link to a file you may not change, so -f replaces the link"); over+=("$t")
       else p=$t; [[ -L $t ]] && { note+=("$t is a link, so the file it points to changes"); p=$(realpath -- "$t"); p=${p#"$PWD"/}; }; over+=("$p"); fi
     elif [[ $verb == mv ]]; then moved+=("$s" "$t")
     else make+=("$t"); fi

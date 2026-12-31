@@ -232,6 +232,9 @@ const Preview = (() => {
       if (/i[^if]*$/.test(flags.join('')) && args.some((p) => at(f, p) && (!at(f, p).dir || has('rR'))))
         st.note.push('it will ask before deleting');
     } else if ((cmd === 'mv' || cmd === 'cp') && args.length > 1 && allow(cmd === 'mv' ? 'fivn' : 'firRapvn')) {
+      const turn = flags.join('').replace(cmd === 'mv' ? /[^fin]/g : /[^in]/g, '').slice(-1), // the last of these decides
+        keep = turn === 'n';
+      let asks = false;
       const dest = args.pop(),
         d = at(f, dest),
         into = d && d.dir,
@@ -254,17 +257,18 @@ const Preview = (() => {
           const t = into ? (clean(dest) === '.' ? '' : clean(dest) + '/') + base(src) : clean(dest),
             shown = into ? dest.replace(/\/$/, '') + '/' + base(src) : dest,
             old = f.get(t);
+          if (old && t !== src && (cmd === 'mv' || !e.dir) && names.get(t) !== src) asks = true;
           if (names.has(t)) {
             const first = names.get(t);
             if (first === src)
               st.note.push(
                 cmd === 'cp' ? `${s} comes up twice, so cp copies it once` : `${s} has moved already, so mv cannot find it`,
               );
-            else if (has('n') && (cmd === 'mv' || !e.dir)) st.note.push(`${shown} exists by then, so -n leaves it alone`);
+            else if (keep && (cmd === 'mv' || !e.dir)) st.note.push(`${shown} exists by then, so -n leaves it alone`);
             else if (e.dir && at(f, first).dir) return { ...st, why: `two folders would both become ${shown}` };
             else st.note.push(`two sources share the name ${base(t)}, so ${cmd} will refuse the second`);
           } else if (t === src)
-            st.note.push(has('n') ? `${shown} exists, so -n leaves it alone` : `${s} and ${shown} are the same file`);
+            st.note.push(keep ? `${shown} exists, so -n leaves it alone` : `${s} and ${shown} are the same file`);
           else if (e.dir && (t + '/').startsWith(src + '/')) {
             if (cmd === 'cp' && rec) return { ...st, why: 'this copies a folder into itself' };
             st.note.push(
@@ -280,7 +284,7 @@ const Preview = (() => {
           else if (!e.dir && old && old.dir) st.note.push(`${shown} is a folder, so ${cmd} will refuse`);
           else if (e.dir && cmd === 'mv' && old && under(f, t).length > 1)
             st.note.push(`${shown} already exists and is not empty, so mv will refuse`);
-          else if (old && !e.dir && has('n')) st.note.push(`${shown} exists, so -n leaves it alone`);
+          else if (old && !e.dir && keep) st.note.push(`${shown} exists, so -n leaves it alone`);
           else if (cmd === 'mv') {
             if (old && !old.dir) st.over.push(shown);
             st.moved.push([s, shown]);
@@ -301,20 +305,22 @@ const Preview = (() => {
                 o = f.get(y);
               if (!o) st.make.push(y);
               else if (!o.dir) {
-                if (has('n')) continue;
+                if (keep) continue;
                 st.over.push(y);
+                asks = true;
               }
               st.copies.push([x, y]);
             }
             names.set(t, src);
           }
         }
-      if (has('i')) st.note.push('it will ask before overwriting');
+      if (asks && turn === 'i') st.note.push('it will ask before overwriting');
     } else if (cmd === 'chmod') {
-      const m = all.find((a) => /^([ugoa]*[-+=][rwxX]*|[0-7]+)$/.test(a) && !/^-[Rcvf]+$/.test(a)),
+      const m = all.find((a) => /^-[rwx]+$/.test(a)) || all.find((a) => !/^-./.test(a)),
         files = all.filter((a) => a !== m && !/^-[Rcvf]+$/.test(a)),
         rec = all.some((a) => /^-[cvf]*R/.test(a));
-      if (m && files.length) {
+      if (m && files.length && !/^([ugoa]*[-+=][rwxX]*|[0-7]+)$/.test(m)) st.note.push(`${m} is not a mode, so chmod will refuse`);
+      else if (m && files.length) {
         for (const p of files) {
           const e = at(f, p);
           if (!e) missing(p);

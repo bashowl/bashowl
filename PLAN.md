@@ -23,7 +23,7 @@ This box is never ticked for good. It comes back with each version.
 - [x] The wrong previews listed in docs/coverage.md are fixed: `find` with something after `-delete`, `rm -d d/* d`, `chmod` on a
   folder and then a file in it, `sed -i` with the same file twice, and `rm -I`.
   Check: each has a test that fails without its fix, and the list in docs/coverage.md is empty.
-- [ ] The random tests make up what they never tried: options in any order, the same file twice, a folder together with what is in it.
+- [x] The random tests make up what they never tried: options in any order, the same file twice, a folder together with what is in it.
   Check: with the fixes taken out, `make check-debian` finds the mistakes above by itself.
 - [ ] Deletions are compared with real runs on Debian 12, 13 and testing.
   Check: `make check-debian` passes three times in a row with new seeds. It includes commands that delete files.

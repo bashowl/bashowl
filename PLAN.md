@@ -183,6 +183,3 @@ Unless a box names its own check, it is the list "When a command is finished" in
   Check: their report is linked in the README, and everything serious in it is fixed.
 - [ ] The rule format stays the same from here on.
   Check: it is described in one page, and a test loads the rules of version 1.0 in every later version.
-- [ ] You: invite people. Google Summer of Code asks for a project with 18 months of history and at least five active people, so
-  January 2029 is the first realistic time to apply.
-  Check: five people have had a pull request merged.

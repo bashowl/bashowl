@@ -110,6 +110,15 @@ case(
     and 'v draft.txt notes.txt' in t.text()
     and 'overwrites' not in t.text(),
 )
+for key, sent in (r'\ex', '\x1bx'), (r'\e[15~', '\x1b[15~'):
+    case(
+        f'a key of your own that runs a command: {key}',
+        f"""bind -x '"{key}": echo hello';""",
+        after=lambda t: (t.send(sent), t.pump(0.5))
+        and [l for l in t.lines() if l][:2] == ['hello', '$ mv draft.txt notes.txt']
+        and t.text().count('overwrites 1 file') == 1,
+        ps1='$ ',  # shorter than our rows, so that nothing of them hides behind the line
+    )
 case('history off', 'set +H; set +o history;', 'mv draft.txt "a!b"', 'moves draft.txt to a!b')
 case('narrow window', '', cols=34, rows=8, want='overwrites 1')
 case('three-row window', '', cols=60, rows=3, want='moves draft.txt', ps1='$ ')

@@ -56,6 +56,7 @@ extern WORD_DESC *make_word(const char *);
 extern WORD_LIST *make_word_list(WORD_DESC *, WORD_LIST *), *expand_words(WORD_LIST *);
 
 #define SEARCHING 0x180          /* readline is searching the history */
+#define MORE_INPUT 0x40          /* readline is in the middle of a key that sends several bytes, such as Alt-C or F5 */
 #define EVAL_FLAGS (0x1 | 0x4)   /* not interactive, and keep out of the history */
 #define ROWS 7
 #define ROW_BYTES 1024
@@ -279,8 +280,11 @@ static void wipe(void) { int keep = nrows; nrows = 0; draw(); nrows = keep; }
 
 /* ---- The hooks ---- */
 
+/* ble.sh draws the line itself, and readline never sees what is typed. Then we have nothing to show, and stay away from the screen. */
+static int ble(void) { const char *v = get_string_value("_ble_attached"); return v && *v; }
+
 /* True at the ordinary prompt. False inside "read -e" and on the second line of an unfinished command. */
-static int at_prompt(void) { return enabled && rl_attempted_completion_function && current_prompt_string == ps1_prompt; }
+static int at_prompt(void) { return enabled && rl_attempted_completion_function && current_prompt_string == ps1_prompt && !ble(); }
 
 /* Compares the line with the last one we looked at, starts a new preview if it changed, and draws what we have. */
 static void look(void) {
@@ -316,7 +320,7 @@ static void on_redisplay(void) {
 static void on_finish(void) { rl_redisplay_function = rl_redisplay; rl_deprep_terminal(); }   /* the line is done */
 
 static int on_wait(FILE *in) {
-  int c, n, sig, fd = fileno(in); sigset_t hold, before; fd_set r;
+  int c, n, sig, fd = fileno(in), inside = rl_readline_state & MORE_INPUT; sigset_t hold, before; fd_set r;
   if (at_prompt() && rl_redisplay_function != on_redisplay) { rl_redisplay_function = on_redisplay; look(); }
   sigemptyset(&hold); sigaddset(&hold, SIGINT); sigaddset(&hold, SIGWINCH);
   while (at_prompt()) {
@@ -343,7 +347,8 @@ static int on_wait(FILE *in) {
     if (FD_ISSET(fd, &r)) break;
   }
   c = rl_getc(in);
-  if (drawn && c >= 0 && c < 32 && c != 27 && c != 8) wipe();   /* Enter, Tab and friends print below the line */
+  /* Enter, Tab and friends print below the line. So may a key such as Alt-C, when a command is bound to it. */
+  if (drawn && c >= 0 && (inside || (c < 32 && c != 27 && c != 8))) wipe();
   return c;
 }
 
@@ -362,7 +367,7 @@ static int say(WORD_LIST *args) {
   }
   if (!strcmp(verb, "on")) { rl_getc_function = on_wait; rl_deprep_term_function = on_finish; enabled = 1; return 0; }
   if (!strcmp(verb, "off")) { off(); return 0; }
-  if (!strcmp(verb, "status")) { printf("bashowl is %s\n", enabled ? "on" : "off"); return 0; }
+  if (!strcmp(verb, "status")) { printf("bashowl is %s\n", !enabled ? "off" : ble() ? "on, but can't show anything while ble.sh draws the line" : "on"); return 0; }
   if (!strcmp(verb, "expand") && args->next) return expand(args->next->word->word);   /* used by the engine */
   if (!strcmp(verb, "explain") && args->next) {
     char *line = resolve(args->next->word->word); pid_t kid; int st = 1; sigset_t child, before;

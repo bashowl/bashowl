@@ -46,3 +46,11 @@ One line for each choice, newest last.
 - tests/images.py has the names of all test images and builds them, so that every test knows the same ones. Fedora means the newest one, because each is only supported for about a year.
 - Ubuntu and Fedora have their own `make check-others`, so that `make check-debian` keeps meaning the systems Debian's own package has to work on.
 - tests/empty.py uses the test images too, because Fedora's plain image has no `setpriv` to become an ordinary user with.
+- With ble.sh the plugin shows nothing and says so. Previews there would need a second way to draw them, through ble.sh's own functions.
+- The line about ble.sh in a new terminal comes only when ble.sh is loaded first. Later there is no safe moment to print it, because ble.sh already draws.
+- tests/beside.py compares two shells that both load the tool, one with bashowl and one without, so that a difference can only come from us.
+- bash-completion and fzf come from each system's own packages, so several versions of each are tested. starship, bash-preexec and ble.sh are fixed versions from GitHub, because not every system has them.
+- The tools have their own image on top of the test image, so that the other tests don't wait for them.
+- After Esc and what follows it, our rows are cleared before readline acts, because a command may be bound to the key. They come back with the next drawing.
+- With ble.sh, tests/mirror.py leaves out undo and ble.sh's suggestions: both depend on the moment, so that two shells with only ble.sh differ too. It waits longer after Tab and before Enter for the same reason.
+- What ble.sh lists after Tab also depends on the moment: two shells with only ble.sh sometimes differ in tests/mirror.py. A difference there counts only if two such shells never show it.

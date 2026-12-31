@@ -459,7 +459,7 @@ _owl_missing() { # a name that is not there: is it a pattern that matched nothin
 }
 _owl_empty() { [[ -z $(find "$1" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null) ]]; }
 
-# Lists everything under the given paths into found, stopping at the limit.
+# Lists everything under the given paths into found, stopping at the limit. With flat set, only the paths themselves.
 _owl_under() {
   local a=() t s p; found=()
   for p in "$@"; do [[ $p == -* ]] && p=./$p; a+=("$p"); done
@@ -468,7 +468,22 @@ _owl_under() {
     [[ $p ]] || { more=1; continue; }                                 # find could not read everything
     (( ${#found[@]} >= BASHOWL_LIMIT )) && { more=1; break; }
     found+=("$p"); kind[$p]=$t; size[$p]=$s
-  done < <(find "${a[@]}" -printf '%y\t%s\t%p\0' 2>/dev/null || printf 'x\t0\t\0')
+  done < <(find "${a[@]}" ${flat:+-maxdepth 0} -printf '%y\t%s\t%p\0' 2>/dev/null || printf 'x\t0\t\0')
+}
+
+# The same names without repeats, into reply. a.log, ./a.log, src/../a.log and link-to-this-folder/a.log are one file.
+# keys gets the full path of every name given, in the same order.
+_owl_once() {
+  local p q i=0 r=() d=(); local -A real=() seen=(); keys=(); reply=()
+  for p in "$@"; do _owl_split "$p"; real[$q]=1; done
+  d=("${!real[@]}"); (( ${#d[@]} )) && readarray -d '' -t r < <(realpath -mz -- "${d[@]}" 2>/dev/null)
+  (( ${#r[@]} == ${#d[@]} )) || { why="these names could not be looked up"; return 1; }
+  for p in "${d[@]}"; do real[$p]=${r[i++]%/}; done
+  for p in "$@"; do _owl_split "$p"; q=${real[$q]}${p:+/$p}; keys+=("$q"); [[ ${seen[/$q]} ]] || reply+=("$1"); seen[/$q]=1; shift; done
+}
+_owl_split() { # path : its folder into q, its last part into p
+  p=${1%"${1##*[!/]}"}; case ${p##*/} in '' | . | ..) q=$1 p=; return ;; esac
+  if [[ $p == */* ]]; then q=${p%/*}/ p=${p##*/}; else q=./; fi
 }
 
 # ---- 2. What each command would do ------------------------------------------------------------------
@@ -476,8 +491,15 @@ _owl_under() {
 
 _owl_rm() {
   _owl_words "$@" && _owl_only fiIrRdv '--force|--recursive|--interactive|--dir|--verbose|--one-file-system|--preserve-root|--no-preserve-root' || return
-  local p rec= sys=() todo=(); local -A twice=()
+  local p l s here odd= lap= rec= sys=() todo=() ask= force= at=0 keys=(); local -A gone=() dirs=()
   _owl_has '[rR]' recursive && rec=1
+  for p in "${flags[@]}"; do                                             # the last of -f, -i and -I decides
+    case $p in
+      --interactive | --interactive=always) ask=all force= ;; --interactive=once) ask=once force= ;; --interactive=never) ask= ;;
+      --interactive=*) why="$p is not covered yet"; return ;; --force) ask= force=1 ;; --*) ;;
+      *) p=${p//[!fiI]/}; case ${p: -1} in f) ask= force=1 ;; i) ask=all force= ;; I) ask=once force= ;; esac ;;
+    esac
+  done
   for p in "${args[@]}"; do
     if [[ $p =~ ^/+$ ]]; then warn+=("this is your entire system"); continue; fi
     case ${p%/} in . | .. | */. | */..) _owl_fails "rm refuses to delete $p"; continue ;; esac
@@ -487,15 +509,44 @@ _owl_rm() {
         [[ -n $HOME && $p -ef $HOME ]] && warn+=("this is your whole home folder")
         [[ $p =~ ^/+[^/]+/*$ ]] && sys+=("$p")
         todo+=("$p")
-      elif _owl_has d dir; then if _owl_empty "$p"; then todo+=("$p"); else _owl_fails "$p is not empty, so rm refuses it"; fi
+      elif _owl_has d dir; then if _owl_empties "$p"; then todo+=("$p"); else _owl_fails "$p is not empty, so rm refuses it"; fi
       else _owl_fails "$p is a folder, so rm skips it without -r"; fi
     elif [[ -e $p || -L $p ]]; then todo+=("$p")
-    elif ! _owl_has f force; then _owl_missing "$p"; fi
+    elif [[ ! $force ]]; then _owl_missing "$p"; fi
   done
-  _owl_under "${todo[@]}"
-  for p in "${found[@]}"; do [[ ${twice[$p]} ]] || del+=("$p"); twice[$p]=1; done
+  [[ $rec ]] || flat=1; _owl_under "${todo[@]}"; flat=
+  if (( ${#todo[@]} > 1 )); then
+    _owl_once "${todo[@]}" || return
+    local -A all=(); (( ${#reply[@]} < ${#todo[@]} )) && lap=1; for p in "${keys[@]}"; do all[$p]=1; done
+    at=0; gone=() here=$(builtin pwd -P); for p in "${keys[@]}"; do      # deleted already, so rm reports an error
+      l=${todo[at++]}; if [[ $odd ]]; then
+        s=$here; while [[ $l == ../* ]]; do l=${l#../} s=${s%/*}; done; l=${l#./}; l=${l%"${l##*[!/]}"}; [[ $l == /* ]] || l=$s/$l
+        [[ $l == "$p" ]] || { why="${todo[at-1]} goes through a link or .., and what comes before it may be gone by then"; return; }
+      fi
+      [[ -d ${todo[at-1]} || -L ${todo[at-1]} ]] && odd=1
+      l=$p; while [[ $p ]]; do
+        [[ ${gone[$p]} && ! $force ]] && last=fail; [[ $rec ]] || break
+        p=${p%/*}; [[ $p && ${all[$p]} ]] && lap=1
+      done; gone[$l]=1
+    done
+    [[ $lap ]] && { _owl_once "${found[@]}" || return; found=("${reply[@]}"); }
+  fi
+  del+=("${found[@]}")
   (( ${#sys[@]} )) && warn+=("includes top-level system folders: ${sys[*]:0:6}")
-  _owl_has '[iI]' interactive && note+=("it will ask before deleting")
+  if [[ $ask == once ]]; then [[ $rec || ${#args[@]} -gt 3 ]] && (( ${#args[@]} )) && note+=("it will ask once before deleting")
+  elif [[ $ask ]] && (( ${#todo[@]} )); then note+=("it will ask before deleting"); fi
+}
+_owl_empties() { # folder : is it empty once the names in todo are gone? rm works through its names in order
+  local q d same=()
+  while (( at < ${#todo[@]} )); do
+    q=${todo[at++]}; q=${q%"${q##*[!/]}"}; [[ $q == */* ]] || q=./$q
+    d=${q%/*}; d=${d:-/}; dirs[$d]=1 gone[$d/${q##*/}]=1
+  done
+  for d in "${!dirs[@]}"; do [[ $d -ef $1 ]] && same+=("$d"); done
+  (( ${#same[@]} )) || { _owl_empty "$1"; return; }
+  while IFS= read -r -d '' q; do
+    for d in "${same[@]}"; do [[ ${gone[$d/$q]} ]] && continue 2; done; return 1
+  done < <(find "$1/" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null || printf '/\0')
 }
 
 _owl_place() { # cp|mv : works out where each source lands
@@ -570,46 +621,104 @@ _owl_closes() { # mode : would a folder with this mode be closed to its owner? L
   [[ ! $r || ! $x ]]
 }
 _owl_chmod() {
-  local w mode= rest=() p r x
-  for w in "$@"; do if [[ ! $mode && $w =~ ^([ugoa]*[-+=]|[0-7]+$) && ! $w =~ ^-[Rcvf]+$ && $w != --* ]]; then mode=$w; else rest+=("$w"); fi; done
-  _owl_words "${rest[@]}" && _owl_only Rcvf '--recursive|--changes|--verbose|--silent|--quiet' || return
+  local w mode= rest=() p q r x d n shuts= shut=() way=() keys=() before=${#chg[@]}; local -A near=()
+  for w in "$@"; do if [[ ! $mode && $w =~ ^([ugoa]*[-+=]|[0-7]+$) && ! $w =~ ^-[a-zA-Z]*[RcvfhHLP] && $w != --* ]]; then mode=$w; else rest+=("$w"); fi; done
+  _owl_words "${rest[@]}" && _owl_only Rcvf '--recursive|--changes|--verbose|--silent|--quiet' hHLP || return
   [[ $mode ]] && (( ${#args[@]} )) || return
+  if (( ${#args[@]} > 1 )); then _owl_closes "$mode"; [[ $x ]] || shuts=1; [[ $why ]] && shuts=maybe why=; fi
   for p in "${args[@]}"; do
+    if (( EUID )) && [[ ! $root ]]; then
+      d=$p; while [[ ! -e $p && $d == */* ]]; do d=${d%/*}; [[ -d ${d:-/} && ! -x ${d:-/} ]] && { why="you may not look inside ${d:-/}"; return; }; done
+      q=${p%"${p##*[!/]}"}; [[ $q == /* ]] || q=./$q
+      way=("$q"); [[ $shuts && -L $q ]] && way+=("$(realpath -- "$q" 2>/dev/null)")
+      for d in "${way[@]}"; do
+        w=$d; while [[ $shuts && $w == */* ]]; do                          # chmod works through its names in order
+          w=${w%/*}; for (( n = ${near[${w:-/}]:-0}; n < ${#shut[@]}; n++ )); do [[ ${w:-/} -ef ${shut[n]} ]] && break; done; near[${w:-/}]=$n
+          (( n < ${#shut[@]} )) || continue
+          [[ $shuts == maybe || $d != "$q" ]] && { why="${shut[n]} changes first, and $p is inside it"; return; }
+          _owl_fails "${shut[n]} is closed by then, so chmod cannot reach $p"; continue 3
+        done
+      done
+    fi
     [[ -e $p ]] || { _owl_missing "$p"; continue; }
+    [[ -d $p ]] && shut+=("$p")
     if [[ -L $p ]]; then _owl_has R recursive && { why="$p is a link"; return; }; p=$(realpath -- "$p"); p=${p#"$PWD"/}; fi
     if [[ -d $p && ! $root ]] && (( EUID )) && _owl_has R recursive && _owl_closes "$mode"; then
       chg+=("$p"); if [[ $r ]] && _owl_empty "$p"; then :; else _owl_fails "this closes $p to you too, so chmod cannot go inside"; fi
     elif [[ $why ]]; then return
     elif _owl_has R recursive; then _owl_under "$p"; for w in "${found[@]}"; do [[ ${kind[$w]} == l ]] || chg+=("$w"); done; else chg+=("$p"); fi
   done
+  if (( ${#args[@]} > 1 )); then _owl_once "${chg[@]:before}" || return; chg=("${chg[@]:0:before}" "${reply[@]}"); fi
   what='permissions on'; [[ $mode =~ ^0?777$ && ${#chg[@]} -gt 0 ]] && warn+=("777 lets every user on this machine change them")
 }
 
-_owl_find() {
-  local w run=() del_it= t s p q full keep=(); local -A gone=()
+_owl_find() { # looks with the same words, but writes down a name wherever the real one would delete it
+  local w x= run=() roots=() real=() list=() del_it= bad= prune= deep= empty_too= links= mix= only_files= started= late= able= t s p q full stay=; local -A gone=() near=()
   for w in "$@"; do
-    case $w in -exec | -execdir | -ok | -okdir | -fprint* | -fls) why="$w runs or writes something for each match"; return ;; -delete) del_it=1; continue ;; esac
-    _owl_expand "$w" || return; run+=("${reply[@]}")
+    _owl_expand "$w" || return
+    for w in "${reply[@]}"; do
+      if [[ $x ]]; then                                                  # this word belongs to the one before it
+        [[ $x == -type && $w == f && ! $del_it ]] && only_files=1
+        [[ $x == -xtype ]] && if [[ $w == l ]]; then links=1; else bad='-xtype'; fi
+        [[ $x == -printf ]] || run+=("$w"); x=; continue
+      fi
+      [[ $w == -?* || $w == [\(\),!] ]] && started=1; [[ $started ]] || roots+=("$w")
+      [[ $del_it ]] && case $w in                                        # find reports an error when it looks at a file that is gone
+        -delete | -empty | -*able | -type | -xtype | -*lname | -size | -perm | -user | -group | -[ug]id | -no* | -newer* | -[acm]newer | -[acm]time | -[acm]min | -used | -inum | -samefile | -fstype | -context) late=1 ;;
+      esac
+      case $w in
+        -exec* | -ok* | -fprint* | -fls) why="$w runs or writes something for each match"; return ;;
+        -delete) del_it=1; run+=('(' -depth -printf '%y\t%s\t%p\0' ')'); continue ;;
+        -print | -print0 | -ls) [[ $w == -ls && $del_it ]] && bad='-ls'; run+=(-printf ''); continue ;;                               # their output would mix with ours
+        -printf) x=$w; run+=(-printf ''); continue ;;
+        -true | -false) [[ $del_it ]] && bad="$w after -delete" ;;         # find may then skip the deleting altogether
+        -readable | -writable | -executable) able=$w ;;                  # for a link, these ask about the file it points to
+        -quit | -links | -L | -H | -D | -follow | -files0-from) bad=$w ;; # these depend on what is already gone, or go through links
+        -prune) prune=1 ;; -depth | -d) deep=1 ;; -empty) empty_too=1 ;;
+        '!' | -not | -o | -or | ,) mix=1 ;;
+        -name | -iname | -path | -ipath | -wholename | -iwholename | -regex | -iregex | -lname | -ilname | -type | -xtype | -size | -perm | -user | -group | -uid | -gid) x=$w ;;
+        -newer* | -[acm]newer | -[acm]time | -[acm]min | -used | -inum | -samefile | -fstype | -context | -regextype | -maxdepth | -mindepth) x=$w ;;
+      esac
+      run+=("$w")
+    done
   done
-  for w in "${run[@]}"; do case $w in -exec* | -ok* | -fprint* | -fls | -delete) why="$w came from a variable or pattern"; return ;; esac; done
   [[ $del_it ]] || return
+  [[ $x ]] && { _owl_fails "find needs one more word after $x"; return; }
+  [[ $mix && $links ]] && bad='-xtype'; [[ $mix && $empty_too ]] && bad='-empty with "or" or "not"'
+  [[ $able && ( $mix || ! $only_files ) ]] && bad="$able without -type f"
+  [[ $bad ]] && { why="$bad together with -delete is not covered yet"; return; }
+  [[ $prune && ! $deep ]] && { _owl_fails "find refuses -prune together with -delete"; return; }
+  for p in "${roots[@]}"; do [[ -e $p || -L $p ]] || _owl_missing "$p"; done
+  if (( ${#roots[@]} > 1 )); then
+    readarray -d '' -t real < <(realpath -mz -- "${roots[@]}" 2>/dev/null)
+    for p in "${!real[@]}"; do for q in "${!real[@]}"; do
+      [[ $p != "$q" && "${real[p]%/}/" == "${real[q]%/}"/* ]] && { why="${roots[p]} is also part of ${roots[q]} here"; return; }
+    done; done
+  fi
   while IFS=$'\t' read -r -d '' t s p; do
-    [[ $p ]] || { more=1; continue; }
-    (( ${#del[@]} >= BASHOWL_LIMIT )) && { more=1; break; }
-    [[ $p == . ]] && continue; del+=("$p"); kind[$p]=$t; size[$p]=$s; gone[$p]=1
-  done < <(find "${run[@]}" -depth -printf '%y\t%s\t%p\0' 2>/dev/null || printf 'x\t0\t\0')
-  for p in "${del[@]}"; do                                      # a folder only goes once it is empty
-    if [[ ${kind[$p]} == d ]]; then
+    [[ $p ]] || { more=1 last=fail; continue; }
+    (( ${#list[@]} >= BASHOWL_LIMIT )) && { more=1; break; }
+    [[ $p == . || ${gone[$p]} ]] && continue
+    [[ $p =~ (^|/)\.\.?/*$ || $p == */ && -L ${p%"${p##*[!/]}"} ]] && { last=fail; continue; }    # find cannot delete ./ or link/
+    if [[ $t == d ]]; then                                               # a folder only goes once it is empty
       full=; while IFS= read -r -d '' q; do [[ ${gone[$q]} ]] || { full=1; break; }; done < <(find "$p" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
-      [[ $full ]] && { gone[$p]=; continue; }
+      [[ $full ]] && { stay=1; continue; }
     fi
-    keep+=("$p")
-  done
-  (( ${#keep[@]} < ${#del[@]} )) && note+=("folders that still hold other files stay"); del=("${keep[@]}")
+    list+=("$p"); kind[$p]=$t; size[$p]=$s; gone[$p]=1
+  done < <(find "${run[@]}" 2>/dev/null || printf 'x\t0\t\0')
+  [[ $stay ]] && _owl_fails "folders that still hold other files stay"
+  if [[ $empty_too && ! $only_files ]]; then
+    for p in "${list[@]}"; do                                            # -empty also matches a folder that find has just emptied
+      q=${p%/*}; [[ $p != */* || $q == . || ${gone[$q]} || ${near[$q]} ]] && continue; near[$q]=1
+      full=; while IFS= read -r -d '' t; do [[ ${gone[$q/$t]} ]] || { full=1; break; }; done < <(find "$q/" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null)
+      [[ $full ]] || { why="$q would become empty on the way, and -empty may match it then"; return; }
+    done
+  fi
+  del+=("${list[@]}"); [[ $late && $last != fail ]] && last=maybe
 }
 
 _owl_sed() {
-  local w f in_place= script= want= suffix= opts=() files=() d l n b
+  local w f in_place= script= want= suffix= opts=() files=() d l n b keys=() i=0; local -A seen=()
   for w in "$@"; do
     _owl_expand "$w" || return
     for f in "${reply[@]}"; do
@@ -628,10 +737,13 @@ _owl_sed() {
   [[ $in_place && $script ]] && (( ${#files[@]} )) || return
   [[ $suffix == *[*/]* ]] && { why="a backup name with * or / is not covered yet"; return; }
   sed --sandbox "${opts[@]}" </dev/null &>/dev/null || { why="sed would report an error, or the script touches other files"; return; }
-  what='the text of'
+  what='the text of'; _owl_once "${files[@]:0:60}" || return
   for f in "${files[@]:0:60}"; do
+    b=${keys[i++]}
+    [[ ${seen[$b]} || $suffix && ${seen[$b$suffix]} ]] && { why="$f comes up twice here"; return; }
+    seen[$b]=1; [[ $suffix ]] && seen[$b$suffix]=1
     [[ -e $f ]] || { _owl_missing "$f"; continue; }
-    [[ -f $f ]] || { _owl_fails "$f is not a regular file, so sed skips it"; continue; }
+    [[ -f $f ]] || { _owl_fails "$f is not a regular file, so sed stops there"; break; }
     [[ -r $f ]] || { why="you may not read $f"; return; }
     if [[ $suffix ]]; then b=$f$suffix; if [[ -d $b ]]; then why="$b is a folder"; return; elif [[ -e $b ]]; then over+=("$b"); else make+=("$b"); fi; fi
     [[ -L $f ]] && { note+=("$f is a link; sed -i replaces it with a real file"); over+=("$f"); continue; }
@@ -761,6 +873,7 @@ _owl_dd() {
   done
   [[ $to ]] || return 0
   [[ $from && ! -e $from ]] && { _owl_missing "$from"; return; }
+  [[ $from && ! -r $from && ! $root ]] && { _owl_fails "you may not read $from, so dd will stop"; return; }
   if [[ -b $to ]]; then i=($(lsblk -dno SIZE,MODEL -- "$to" 2>/dev/null)); warn+=("writes over the disk $to (${i[*]:-size unknown})")
   elif [[ -c $to || -p $to ]]; then return 0
   elif [[ -d $to ]]; then _owl_fails "$to is a folder, so dd will stop"
@@ -773,11 +886,15 @@ _owl_dd() {
 
 _owl_tee() { # something | tee [-a] file...
   _owl_words "$@" && _owl_only aip '--append|--ignore-interrupts' || return
-  local f t
+  local f t l=() keys=()
   for f in "${args[@]}"; do
-    t=$f; [[ -L $f ]] && { [[ -e $f ]] || { why="$f is a broken link"; return; }; t=$(realpath -- "$f"); t=${t#"$PWD"/}; }
+    [[ $f == */ && ! -d $f ]] && { _owl_fails "there is no folder ${f%/}, so tee skips it"; continue; }
+    [[ -L $f ]] && { [[ -e $f ]] || { why="$f is a broken link"; return; }; f=$(realpath -- "$f"); f=${f#"$PWD"/}; }; l+=("$f")
+  done
+  [[ $why ]] && return; _owl_once "${l[@]}" || return
+  for t in "${reply[@]}"; do
     if [[ -c $t || -p $t || -b $t ]]; then continue                     # /dev/null and friends: nothing to lose
-    elif [[ -d $t ]]; then _owl_fails "$f is a folder, so tee skips it"
+    elif [[ -d $t ]]; then _owl_fails "$t is a folder, so tee skips it"
     elif [[ -e $t ]]; then if _owl_has a append; then chg+=("$t"); what='the end of'; else over+=("$t"); fi
     elif [[ $t != */* || -d ${t%/*}/ ]]; then make+=("$t")
     else _owl_fails "there is no folder ${t%/*}, so tee skips it"; fi
@@ -906,13 +1023,14 @@ _owl_main() {
   for w in find stat diff sed tar git lsblk realpath ps pgrep command_not_found_handle; do
     declare -F "$w" >/dev/null && { mine+=" $w "; unset -f "$w"; }    # look things up with the real tools
   done
-  local why= what= sudo= more=0 lines=0 sample= i n=${#OWL_TOK[@]} steps=0 frozen= root= human= last=ok last_before=ok prev= count i0
+  local why= what= sudo= flat= more=0 lines=0 sample= i n=${#OWL_TOK[@]} steps=0 frozen= root= human= last=ok last_before=ok prev= count i0
   for (( i = 0; i <= n; i++ )); do
     w=${OWL_TOK[i]-;}; [[ $w == '#'* ]] && { i=$n; w=';'; }            # a comment ends the line
     case $w in
       ';' | '&&' | '||' | '|' | '|&' | '&' | ';;' | $'\n')
         if [[ $prev == '&&' && $last == fail ]]; then (( ${#seg[@]} )) && note+=("so the part after && will not run")
         elif [[ $prev == '||' && $last == ok ]]; then :
+        elif [[ $prev == @('&&'|'||') && $last == maybe ]]; then why="the part before $prev may end with an error"
         else
           _owl_count; i0=$count; _owl_command "$w" "${seg[@]}"; _owl_count
           [[ $prev == '||' && $last_before == unknown && $count -gt $i0 ]] && note+=("only if the part before || fails")

@@ -6,10 +6,11 @@
 
 Every run gets a new folder under /tmp. Nothing here deletes files.
 With --image the whole test runs in the container, as an ordinary user and without network. It sees src/ and tests/ and
-can't change them. bashowl-test:12, :13 and :testing are built here from tests/Dockerfile.
+can't change them. tests/images.py has the names of the images we build ourselves, such as bashowl-test:ubuntu-24.04.
 """
 
 import os, pty, select, time, sys, fcntl, termios, struct, hashlib, subprocess, shutil, tempfile, statistics as st
+import images
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
 OWN = {}
@@ -28,11 +29,7 @@ def contain():
     if not os.path.exists(SRC + '/bashowl.so'):
         sys.exit('Build the plugin first: make')
     here = os.path.dirname(os.path.abspath(__file__))
-    if image.startswith('bashowl-test:'):
-        args = [f'--build-arg=VERSION={image.split(":")[1]}', f'--build-arg=WHO={user}']
-        build = [tool, 'build', '-q', '--network=host', *args, '-t', image, '-f', here + '/Dockerfile', here]
-        if subprocess.run(build, stdout=subprocess.DEVNULL).returncode:
-            sys.exit(f'Could not build {image} from tests/Dockerfile. It needs to reach deb.debian.org.')
+    images.build(tool, image)
     keep = ['--userns=keep-id'] if tool.endswith('podman') else []
     see = [x for d in (SRC, here) for x in ('-v', f'{d}:/opt/bashowl/{os.path.basename(d)}:ro,z')]
     run = [tool, 'run', '--rm', '--init', '--network', 'none', '--user', f'{user}:{group}', *keep, *see, image]

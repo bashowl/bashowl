@@ -33,8 +33,8 @@ This box is never ticked for good. It comes back with each version.
   Check: `tests/live.py`, `tests/setups.py` and `tests/mirror.py 900 1` pass there on Debian 12, 13 and testing.
 - [x] No difference in 20,000 random keys on each system. One turned up once on Debian 13, and 4,800 more keys did not bring it back.
   Check: `tests/mirror.py` presses 20,000 on each.
-- [ ] Everything also passes on Ubuntu 22.04, Ubuntu 24.04 and Fedora.
-  Check: the same tests, in a container of each.
+- [x] Everything also passes on Ubuntu 22.04, Ubuntu 24.04 and Fedora.
+  Check: the same tests, in a container of each: `make check-others`, `make check-typing`, `tests/empty.py` and `tests/asks.py`.
 - [ ] It works next to bash-completion, fzf, starship and bash-preexec, loaded before or after them. With ble.sh it either works or
   stays out of the way.
   Check: a test for each, in both orders.

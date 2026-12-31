@@ -206,7 +206,7 @@ const Preview = (() => {
       return !bad;
     };
 
-    if (cmd === 'rm' && args.length && allow('rRfivd')) {
+    if (cmd === 'rm' && args.length && allow('rRfiv')) {
       const seen = new Set();
       for (const p of args) {
         const e = at(f, p);
@@ -221,7 +221,8 @@ const Preview = (() => {
               st.del.push(x);
             }
       }
-      if (has('i')) st.note.push('it will ask before deleting');
+      if (/i[^if]*$/.test(flags.join('')) && args.some((p) => at(f, p) && (!at(f, p).dir || has('rR'))))
+        st.note.push('it will ask before deleting');
     } else if ((cmd === 'mv' || cmd === 'cp') && args.length > 1 && allow(cmd === 'mv' ? 'fivn' : 'firRapvn')) {
       const dest = args.pop(),
         d = at(f, dest),
@@ -295,6 +296,9 @@ const Preview = (() => {
           else st.chg.push(p);
         }
         st.what = 'permissions on';
+        st.chg = [...new Map(st.chg.map((p) => [clean(p), p])).values()];
+        if (st.chg.some((p) => at(f, p).dir && !rec && files.some((q) => clean(q).startsWith(clean(p) + '/'))))
+          return { ...st, why: 'a folder together with what is in it is not part of this demo' };
         if (/^0?777$/.test(m) && st.chg.length) st.warn.push('777 lets every user on this machine change them');
       }
     } else if (cmd === 'sed' && all.some((a) => /^-[nErsuz]*i/.test(a))) {
@@ -311,15 +315,19 @@ const Preview = (() => {
         } catch {
           return { ...st, why: 'sed would report an error, or the script touches other files' };
         }
+        const seen = new Set();
         for (const p of rest) {
           const e = at(f, p);
+          if (seen.has(clean(p)) || (suffix && seen.has(clean(p + suffix)))) return { ...st, why: `${p} comes up twice here` };
+          seen.add(clean(p));
+          if (suffix) seen.add(clean(p + suffix));
           if (!e) {
             missing(p);
             continue;
           }
           if (e.dir) {
-            st.note.push(`${p} is not a regular file, so sed skips it`);
-            continue;
+            st.note.push(`${p} is not a regular file, so sed stops there`);
+            break;
           }
           if (suffix) {
             const b = p + suffix;
@@ -340,6 +348,7 @@ const Preview = (() => {
         }
       }
     } else if (cmd === 'find' && all.includes('-delete')) {
+      if (all.indexOf('-delete') < all.length - 1) return { ...st, why: 'anything after -delete is not part of this demo' };
       const i = all.findIndex((a) => /^-/.test(a)),
         roots = all.slice(0, i),
         tests = all.slice(i).filter((a) => a !== '-delete');

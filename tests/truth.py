@@ -144,6 +144,14 @@ def tree(d, full=False):  # full: every file is there and nothing is locked, for
         os.makedirs(d + '/empty/inside')
         os.symlink('notes.txt', d + '/link.txt')
         os.symlink('src', d + '/link')
+        os.symlink('link.txt', d + '/chain')
+        os.link(d + '/b.log', d + '/hard.log')
+        os.makedirs(d + '/-dir/in')
+        os.makedirs(d + '/other/docs')  # other has the names that are also outside, as other files, folders and links
+        for p in ('other/docs/new.txt', 'other/a.log', 'other/build'):
+            open(f'{d}/{p}', 'w').close()
+        for p in ('src', 'empty', 'b.log', 'link'):
+            os.symlink('../' + p, f'{d}/other/{p}')
         os.close(os.open(d + '/closed', os.O_CREAT, 0))
         return
     if R.random() < 0.3:
@@ -408,6 +416,89 @@ def cmd():
 
 # Mistakes we made once, and commands close to them. Every run tries these too, in a folder where all the files are there.
 KNOWN = {
+    'mv': [
+        'mv notes.txt link.txt && cp a.log new.txt',
+        'mv link.txt notes.txt || cp a.log new.txt',
+        'mv notes.txt src/../link.txt',
+        'mv -n notes.txt link.txt',
+        'mv -n a.log a.log',
+        'mv -n docs .',
+        'mv -n other/build .',
+        'mv -n empty other',
+        'mv -n a.log a.log other',
+        'mv -n a.log src/a.log docs',
+        'mv -n src/a.log a.log a.log docs',
+        'mv link.txt src/../link.txt || cp a.log new.txt',
+        'mv notes.txt ./notes.txt || cp a.log new.txt',
+        'mv a.log src/../a.log || cp a.log new.txt',
+        'mv link src',
+        'mv build// src',
+        'mv link new/ || cp a.log new.txt',
+        'mv notes.txt chain',
+        'mv chain link.txt',
+        'mv link.txt chain',
+        'mv chain notes.txt || cp a.log new.txt',
+        'mv b.log hard.log || cp a.log new.txt',
+        'mv other/b.log hard.log',
+        'mv other/b.log b.log || cp a.log new.txt',
+        'mv other/b.log . || cp a.log new.txt',
+        'mv b.log other && cp a.log new.txt',
+        'mv link other',
+        'mv src other || cp a.log new.txt',
+        'mv empty/ other || cp a.log new.txt',
+        'mv other/src . || cp a.log new.txt',
+        'mv build other/build docs || cp a.log new.txt',
+        'mv other/build build docs || cp a.log new.txt',
+        'mv src link',
+        'mv a.log a.log docs || cp b.log new.txt',
+        'mv a.log src/a.log docs || cp b.log new.txt',
+    ],
+    'cp': [
+        'cp -r docs/* docs src/',
+        'cp -r docs docs/* src/ && cp a.log new.txt',
+        'cp -a src/* src build',
+        'cp -rn docs/* docs src/ || cp a.log new.txt',
+        'cp -rn src other || cp a.log new.txt',
+        'cp -n docs . || cp a.log new.txt',
+        'cp -n link docs . || cp a.log new.txt',
+        'cp -n a.log src/a.log docs',
+        'cp -n notes.txt link.txt',
+        'cp -n a.log a.log other',
+        'cp -n other/build .',
+        'cp -rn docs .',
+        'cp -r src/inc src/ build/ || cp a.log new.txt',
+        'cp -r build/tmp build src',
+        'cp -r build/tmp build// src',
+        'cp -r build/tmp ./src/../build docs/',
+        'cp -r docs docs/ ./docs src && cp a.log new.txt',
+        'cp a.log ./a.log docs && cp b.log new.txt',
+        'cp a.log src/a.log docs || cp b.log new.txt',
+        'cp notes.txt link.txt || cp a.log new.txt',
+        'cp -a notes.txt link.txt || cp a.log new.txt',
+        'cp -a link.txt notes.txt || cp a.log new.txt',
+        'cp -a link.txt link.txt || cp a.log new.txt',
+        'cp b.log hard.log || cp a.log new.txt',
+        'cp a.log other/a.log docs || cp b.log new.txt',
+        'cp b.log other/b.log docs || cp a.log new.txt',
+        'cp build other/build docs || cp a.log new.txt',
+        'cp -r build other/build docs || cp a.log new.txt',
+        'cp -r other/build build docs || cp a.log new.txt',
+        'cp -r src other || cp a.log new.txt',
+        'cp -r empty other || cp a.log new.txt',
+        'cp -r other/src src docs || cp a.log new.txt',
+        'cp -r link/inc src docs || cp a.log new.txt',
+        'cp -r src/inc other build || cp a.log new.txt',
+        'cp -r -- -dir new',
+        'cp -r -- -dir/in -dir docs || cp a.log new.txt',
+        'cp link/main.c link/main.c docs && cp a.log new.txt',
+        'cp link.txt ./link.txt docs && cp a.log new.txt',
+        'cp -r src/inc link/inc docs && cp a.log new.txt',
+        'cp -r build/// new',
+        'cp link docs || cp a.log new.txt',
+        'cp -d link docs && cp a.log new.txt',
+        'cp -r link new/ || cp a.log new.txt',
+        'cp -r docs . || cp a.log new.txt',
+    ],
     'sed': ['sed -i 1d a.log b.log', 'sed -i.bak 1d a.log b.log', 'sed -i 1d notes.txt link.txt', 'sed -i 1d a.log src b.log'],
     'chmod': [
         'chmod 600 src src/main.c',
@@ -480,6 +571,17 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         'sed -i.bak 1d a.log a.log.bak',
         'sed -i.log 1d x x.log',
         'sed -i.bak 1d a.log.bak a.log',
+    ],
+    'mv': ['mv docs other/docs build', 'mv src src/a.log docs', 'mv -n a.log b.log && cp a.log new.txt', 'mv -n a.log a.log || cp b.log new.txt'],
+    'cp': [
+        'cp -r docs other/docs build',
+        'cp -r docs other/docs/new.txt other',
+        'cp -a link.txt chain',
+        'cp -d chain link.txt',
+        'cp -r link other',
+        'cp src/main.c link/main.c docs',
+        'cp -rn docs docs/ .',
+        'cp -n a.log b.log && cp a.log new.txt',
     ],
     'chmod': ['chmod g=u src src/main.c', 'chmod -h 600 a.log'],
     'rm': ['rm -r src src/../a.log', 'rm link link/main.c', 'rm -r src link/inc'],

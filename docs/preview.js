@@ -237,7 +237,7 @@ const Preview = (() => {
         into = d && d.dir,
         parent = clean(dest).includes('/') ? clean(dest).replace(/\/[^/]*$/, '') : '.',
         rec = has('rRa'),
-        names = new Set();
+        names = new Map();
       const single = args.length === 1 && at(f, args[0]),
         folderMove = single && single.dir && (cmd === 'mv' || rec);
       if (!into && (args.length > 1 || /\/$/.test(dest)) && !folderMove)
@@ -254,9 +254,17 @@ const Preview = (() => {
           const t = into ? (clean(dest) === '.' ? '' : clean(dest) + '/') + base(src) : clean(dest),
             shown = into ? dest.replace(/\/$/, '') + '/' + base(src) : dest,
             old = f.get(t);
-          if (t === src) st.note.push(`${s} and ${shown} are the same file`);
-          else if (names.has(t))
-            st.note.push(`two sources share the name ${base(t)}, so ${cmd} will refuse the second`);
+          if (names.has(t)) {
+            const first = names.get(t);
+            if (first === src)
+              st.note.push(
+                cmd === 'cp' ? `${s} comes up twice, so cp copies it once` : `${s} has moved already, so mv cannot find it`,
+              );
+            else if (has('n') && (cmd === 'mv' || !e.dir)) st.note.push(`${shown} exists by then, so -n leaves it alone`);
+            else if (e.dir && at(f, first).dir) return { ...st, why: `two folders would both become ${shown}` };
+            else st.note.push(`two sources share the name ${base(t)}, so ${cmd} will refuse the second`);
+          } else if (t === src)
+            st.note.push(has('n') ? `${shown} exists, so -n leaves it alone` : `${s} and ${shown} are the same file`);
           else if (e.dir && (t + '/').startsWith(src + '/')) {
             if (cmd === 'cp' && rec) return { ...st, why: 'this copies a folder into itself' };
             st.note.push(
@@ -276,10 +284,19 @@ const Preview = (() => {
           else if (cmd === 'mv') {
             if (old && !old.dir) st.over.push(shown);
             st.moved.push([s, shown]);
-            names.add(t);
+            names.set(t, src);
           } else {
-            names.add(t);
+            let skip = '';
             for (const x of under(f, src)) {
+              if (skip && x.startsWith(skip)) continue;
+              const done = x !== src && at(f, x).dir && [...names].find(([, from]) => from === x);
+              if (done) {
+                st.note.push(
+                  `${s.replace(/\/+$/, '') + x.slice(src.length)} was already copied to ${done[0]}, so cp refuses to copy it again`,
+                );
+                skip = x + '/';
+                continue;
+              }
               const y = t + x.slice(src.length),
                 o = f.get(y);
               if (!o) st.make.push(y);
@@ -289,6 +306,7 @@ const Preview = (() => {
               }
               st.copies.push([x, y]);
             }
+            names.set(t, src);
           }
         }
       if (has('i')) st.note.push('it will ask before overwriting');

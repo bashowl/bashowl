@@ -29,7 +29,7 @@ This box is never ticked for good. It comes back with each version.
   Check: `make check-debian` passes three times in a row with new seeds. It includes commands that delete files.
 - [x] There are test images with git and sudo for all three systems, made from a file in this repository.
   Check: the git previews are compared on Debian too, in the image that has git, and an ordinary user can run `sudo true` in the image.
-- [ ] The typing tests can also run inside a container.
+- [x] The typing tests can also run inside a container.
   Check: `tests/live.py`, `tests/setups.py` and `tests/mirror.py 900 1` pass there on Debian 12, 13 and testing.
 - [ ] No difference in 20,000 random keys on each system. One turned up once on Debian 13, and 4,800 more keys did not bring it back.
   Check: `tests/mirror.py` presses 20,000 on each.

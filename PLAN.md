@@ -35,9 +35,9 @@ This box is never ticked for good. It comes back with each version.
   Check: `tests/mirror.py` presses 20,000 on each.
 - [x] Everything also passes on Ubuntu 22.04, Ubuntu 24.04 and Fedora.
   Check: the same tests, in a container of each: `make check-others`, `make check-typing`, `tests/empty.py` and `tests/asks.py`.
-- [ ] It works next to bash-completion, fzf, starship and bash-preexec, loaded before or after them. With ble.sh it either works or
+- [x] It works next to bash-completion, fzf, starship and bash-preexec, loaded before or after them. With ble.sh it either works or
   stays out of the way.
-  Check: a test for each, in both orders.
+  Check: a test for each, in both orders. `make check-beside` runs them on all six systems.
 - [x] The warning "$x is empty here" works with `rm`.
   Check: a test with `rm -rf $x/`, inside a container.
 - [x] `rm` says when it will ask about a read-only file.

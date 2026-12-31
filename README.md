@@ -69,6 +69,9 @@ needs that check, on Debian too. `make check-debian` does it inside containers.
 
 ## Known limits
 
+- For a command it doesn't know, such as `sudo apt remove`, it shows nothing. So an empty screen does not mean the command is harmless.
+- A few previews are wrong, for example `find . -delete -name '*.log'`, which deletes everything while the preview shows only the logs.
+  [docs/coverage.md](docs/coverage.md) has the whole list, and every command with what works today.
 - Not covered yet: loops, `if`, brackets, here-documents, and options such as `cp -u` and `mv -b`.
 - In `a && b`, both parts are judged on your files as they are now.
 - It stops counting at 5,000 files and says "at least".
@@ -77,7 +80,7 @@ needs that check, on Debian too. `make check-debian` does it inside containers.
 ## Help build it
 
 Every command is one small function, so you don't have to understand the whole program first.
-[CONTRIBUTING.md](CONTRIBUTING.md) shows how to add one in four steps, and [PLAN.md](PLAN.md) shows what comes next.
+[CONTRIBUTING.md](CONTRIBUTING.md) shows how to add one, step by step, and [PLAN.md](PLAN.md) shows what comes next.
 
 ## Licence
 

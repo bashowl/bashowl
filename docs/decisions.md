@@ -28,3 +28,10 @@ One line for each choice, newest last.
 - When rm asks about read-only files follows what it does on Debian 12, 13 and testing: you may not write to the file, rm isn't root, there is no `-f`, and its input is a terminal. tests/asks.py checks each of these against the real rm.
 - `rm -r` with a folder you may not read gets no preview: it depends on what is inside, and Debian 12 and 13 ask different questions there.
 - Past the 5,000 files we count, the row says that rm may ask about others, because we haven't looked at them.
+- The random tests build every command from the same three helpers: options in any order, names that often belong together, and a `--` anywhere. `--made-up` leaves out the fixed list, to see what they find by themselves.
+- A quarter of the random commands end in `&& echo hi > after` or `|| echo hi > after`, because that shows whether the preview knows how the command ends.
+- `mv` and `cp` with a name behind a link or `..` get no preview when a folder or link before it moves first, as with `rm`. This also covers a name that only exists once an earlier one has landed.
+- `<` and `>` are read in the order they are written, as bash does. What an earlier `>` emptied stays in the preview when a later one can't be opened.
+- `>` onto a file that the command itself works on gets no preview, because bash empties it first.
+- `sed -i` with `q` and more than one file gets no preview: sed stops at the first file where q runs, and which one depends on the text.
+- What follows `||` is shown when nobody can know how the first part ends, as after `sed` without `-i`, with the note "only if the part before || fails".

@@ -109,10 +109,10 @@ S = [
 LOCKED = []
 
 
-def tree(d):
+def tree(d, full=False):  # full: every file is there and nothing is locked, for the lines in KNOWN
     os.makedirs(d)
     for p in F + S:
-        if R.random() < 0.72:
+        if full or R.random() < 0.72:
             q = os.path.join(d, p)
             os.makedirs(os.path.dirname(q), exist_ok=True)
             with open(q, 'w') as f:
@@ -122,6 +122,12 @@ def tree(d):
                         for _ in range(R.randrange(1, 40))
                     )
                 )
+    if full:
+        os.makedirs(d + '/empty/inside')
+        os.symlink('notes.txt', d + '/link.txt')
+        os.symlink('src', d + '/link')
+        os.close(os.open(d + '/closed', os.O_CREAT, 0))
+        return
     if R.random() < 0.3:
         os.makedirs(d + '/empty')
     for p, m in (
@@ -382,6 +388,99 @@ def cmd():
     )
 
 
+# Mistakes we made once, and commands close to them. Every run tries these too, in a folder where all the files are there.
+KNOWN = {
+    'sed': ['sed -i 1d a.log b.log', 'sed -i.bak 1d a.log b.log', 'sed -i 1d notes.txt link.txt', 'sed -i 1d a.log src b.log'],
+    'chmod': [
+        'chmod 600 src src/main.c',
+        'chmod 600 src/main.c src',
+        'chmod 600 src/ ./src/inc/a.h a.log',
+        'chmod a-x src link/main.c',
+        'chmod g=u a.log src notes.txt',
+        'chmod 700 src src/main.c',
+        'chmod -R 600 src src/inc',
+        'chmod 600 a.log a.log ./a.log',
+        'chmod -R 755 src src/inc src/main.c',
+    ],
+    'dd': ['dd if=closed of=new.img', 'dd if=closed of=a.log'],
+    'tee': ['echo hi | tee a.log ./a.log', 'echo hi | tee -a notes.txt link.txt'],
+}
+KNOWN_REMOVALS = {
+    'find': [
+        "find . -delete -name '*.log'",
+        "find src -type f -delete -name '*.c'",
+        "find . -name '*.log' -delete -o -name '*.txt' -delete",
+        "find . -name '*.log' -o -name '*.txt' -delete",
+        'find src -not -delete',
+        'find src -name inc -prune -o -delete',
+        'find src -depth -name inc -prune -o -delete',
+        'find src -name -delete',
+        'find . -type f -writable -delete',
+        "find . -name '*.log' -delete -print -name x -o -type f",
+        'find src -name -prune -o -type f -delete',
+        "find src -name '*.log' -print0 -delete -printf '%p\\n'",
+        'find build -empty -type f -delete',
+        'find ./ -delete',
+        'find link/ -delete',
+        'find src -maxdepth 1 -delete',
+        'find src docs -delete',
+        'rm -r build; find src -delete',
+        'find nofile -delete && cp a.log new.txt',
+        "find . -name src -delete && cp a.log new.txt",
+    ],
+    'rm': [
+        'rm -d src/inc/* src/inc',
+        'rm -d src/inc src/inc/*',
+        'rm -d src/inc/a.h ./src/inc/',
+        'rm -d link/inc/a.h src/inc',
+        'rm -r src ./src build/',
+        'rm a.log src/../a.log && cp b.log new.txt',
+        'rm -d docs/img/* docs/img docs/notes.txt docs',
+        'rm -d build/a.log build',
+        'rm -d empty/inside empty',
+        'rm -I a.log',
+        'rm -I a.log b.log notes.txt',
+        'rm -I a.log b.log notes.txt draft.txt',
+        'rm -I a.log b.log notes.txt nofile',
+        'rm -rI src',
+        'rm --interactive=once -r src',
+        'rm --interactive=never -r src',
+        'rm -i a.log',
+        'rm -i src',
+        'rm -i -f a.log',
+        'rm -fi a.log nofile',
+        'rm -Ii a.log',
+        'rm -iI a.log',
+        'rm -f -i nofile || cp a.log new.txt',
+    ],
+}
+KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
+    'sed': [
+        'sed -i 1d a.log a.log',
+        'sed -i 1d a.log ./a.log',
+        'sed -i 1d src/main.c link/main.c',
+        'sed -i.bak 1d a.log a.log.bak',
+        'sed -i.log 1d x x.log',
+        'sed -i.bak 1d a.log.bak a.log',
+    ],
+    'chmod': ['chmod g=u src src/main.c', 'chmod -h 600 a.log'],
+    'rm': ['rm -r src src/../a.log', 'rm link link/main.c', 'rm -r src link/inc'],
+    'find': [
+        "find . -name '*.log' -delete -quit",
+        'find empty -empty -delete',
+        'find empty -empty -delete -type f',
+        'find src ! -empty -delete',
+        'find src -xtype f -delete',
+        'find src src/inc -maxdepth 1 -delete',
+        'find -L src -delete',
+        'find . -writable -delete',
+        "find . -name '*.log' -delete -true -false -o -type f",
+        'find src -type f -delete -ls',
+        'find src -type f -delete -size +1k && cp a.log new.txt',
+    ],
+}
+
+
 ME = dict(
     LANG='C.UTF-8',
     HOME='/tmp',
@@ -394,15 +493,15 @@ ME = dict(
 )
 
 
-def sh(d, script, *a):  # the "|| exit" matters: never run a command anywhere but in its scratch folder
+def sh(d, script, *a, answer=''):  # the "|| exit" matters: never run a command anywhere but in its scratch folder
     c = ['bash', '--norc', '-c', 'cd -- "$1" || exit\nshift\n' + script + '\nwait', 'x', d, *a]
     if INSIDE:
         return subprocess.run(
-            [*INSIDE[:2], *[x for k, v in ME.items() for x in ('-e', f'{k}={v}')], *INSIDE[2:], *c],
+            [*INSIDE[:2], '-i', *[x for k, v in ME.items() for x in ('-e', f'{k}={v}')], *INSIDE[2:], *c],
             capture_output=True,
             text=True,
             errors='surrogateescape',
-            stdin=subprocess.DEVNULL,
+            input=answer,
         )
     return subprocess.run(
         c,
@@ -410,7 +509,7 @@ def sh(d, script, *a):  # the "|| exit" matters: never run a command anywhere bu
         capture_output=True,
         text=True,
         errors='surrogateescape',
-        stdin=subprocess.DEVNULL,
+        input=answer,
     )
 
 
@@ -425,11 +524,18 @@ def prepare(turn):  # everything random happens here, in order, so that a seed g
         LOCKED[:] = held
     locked = [] if k in ('git', 'clean') else LOCKED[:]
     LOCKED.clear()
-    return k, c, D, edits, locked
+    return k, c, D, edits, locked, ''
+
+
+def known(lines, wanted):
+    for k, c in [(k, c) for k in lines for c in lines[k] if A.removals or k not in KNOWN_REMOVALS]:
+        D = f'{TOP}/known-{len(os.listdir(TOP))}'
+        tree(D, full=True)
+        yield k, c, D, [], [], wanted
 
 
 def one(job):
-    k, c, D, edits, locked = job
+    k, c, D, edits, locked, wanted = job
     if k in ('git', 'clean'):
         run = lambda *a: subprocess.run(a, cwd=D, env=dict(PATH=os.environ['PATH'], **ME), capture_output=True)
         run('git', 'init', '-q')
@@ -464,7 +570,13 @@ def one(job):
     if 'something went wrong' in out:
         return k, 'wrong', a != b, c, 'the preview broke: ' + out.strip().replace('\n', ' | ')
     base = c.split()[1] if c.startswith('cd ') and os.path.isdir(f'{D}/{c.split()[1]}') else ''
-    norm = lambda x: os.path.normpath(os.path.join(base, x)) if not x.startswith('/') else os.path.relpath(x, D)
+
+    def norm(x):  # one name for each file, also when the path goes through a link to a folder
+        d, n = os.path.split(os.path.normpath(os.path.join(D, base, x)))
+        return os.path.relpath(os.path.join(os.path.realpath(d), n), os.path.realpath(D))
+
+    names = [norm(l.split('\t')[1]) for l in out.splitlines() if l.split('\t')[0] in ('del', 'over', 'chg')]
+    twice = {x for x in names if names.count(x) > 1}
     dele, made, chg, refuse = set(), set(), set(), not out and k == 'nothing'
     for l in out.splitlines():
         z = l.split('\t')
@@ -482,13 +594,19 @@ def one(job):
                 (chg if n in a and n not in dele else made).add(n)
         elif z[0] == 'why' or l.startswith('no preview'):
             refuse = True
-    sh(D, c)
+    asked = re.search('rm: (remove|descend into) ', sh(D, c, answer='y\n' * 99).stderr)
     e = snap(D)
     gone = {x for x in a if x not in e}
     fresh = {x for x in e if x not in a}
     diff = {x for x in e if x in a and a[x] != e[x] and not (a[x][0] == 'd' and e[x][0] == 'd' and 'chmod' not in c)}
-    if refuse:
+    if refuse and wanted != 'right':
         return k, 'declined', a != b, c, ''
+    if refuse or wanted == 'declined':
+        return k, 'wrong', a != b, c, f'this should {"not " if refuse else ""}be declined: ' + out.strip()
+    if twice:
+        return k, 'wrong', a != b, c, f'counted twice: {sorted(twice)}'
+    if bool(asked) != ('it will ask' in out):
+        return k, 'wrong', a != b, c, f'rm {"asks" if asked else "does not ask"}, the preview says otherwise'
     if k == 'git':
         good = (gone | fresh | diff) == chg
     elif 'chmod' in c:  # a file may already have had the right mode: setting it once more must change nothing
@@ -512,7 +630,8 @@ def one(job):
 
 
 with concurrent.futures.ThreadPoolExecutor(min(8, (os.cpu_count() or 2) * 2)) as pool:
-    done = list(pool.map(one, [prepare(t) for t in range(A.count)]))
+    jobs = [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_DECLINED, 'declined')]
+    done = list(pool.map(one, jobs + [prepare(t) for t in range(A.count)]))
 per = collections.defaultdict(collections.Counter)
 for k, result, *_ in done:
     per[k][result] += 1

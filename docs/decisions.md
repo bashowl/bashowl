@@ -20,3 +20,6 @@ One line for each choice, newest last.
 - "$x is empty here" also stands above "no preview", because that is when an ordinary user would miss it: `rm -rf $x/*` reaches files that belong to root.
 - For `rm -rf /` the preview says both that it is your entire system and that rm refuses it, so that the warning stays when a variable is empty.
 - tests/empty.py copies the plugin into its containers instead of sharing the folder, because its commands delete the whole system as root.
+- `cp -r` with two different folders of the same name gets no preview: cp merges them, and which file wins depends on the order.
+- `mv` and `cp` compare names by their real folder and last part, because that is how they decide whether two names are the same file.
+- When `-n` makes `mv` or `cp` leave a file alone, what follows `&&` gets no preview: coreutils 9.2 to 9.4 end with an error there, other versions don't.

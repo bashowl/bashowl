@@ -21,7 +21,11 @@ So no command that changes something is fully supported yet.
 
 ## Known wrong previews
 
-None today. When you find one, write it here, or better, fix it and add a line to `KNOWN` in tests/truth.py, so that every run tries it.
+- `mv notes.txt link.txt`, where `link.txt` is a link to `notes.txt`: the preview says they are the same file, as if nothing happens.
+  mv replaces the link with the file.
+- `cp -r docs/* docs src/`, when `docs` has a folder in it: the preview shows the copy of that folder twice. cp refuses the second one.
+
+When you find another, write it here, or better, fix it and add a line to `KNOWN` in tests/truth.py, so that every run tries it.
 
 The random part of `make check` and `make check-debian` still makes up few commands like the ones that were wrong before. A box in
 [PLAN.md](../PLAN.md), version 0.1, changes that, and it may well find more.

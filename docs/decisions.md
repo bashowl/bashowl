@@ -14,3 +14,6 @@ One line for each choice, newest last.
 - `sed -i` with a file that comes up twice, or that is also another one's backup, gets no preview: the second pass reads what the first one wrote.
 - Every run of tests/truth.py also tries a fixed list, `KNOWN`, with every mistake we made once. A random test alone can miss them.
 - The web page's demo knows `-delete` only at the end of the line, and says so otherwise.
+- The test images are built on the computer that runs the tests, from tests/Dockerfile. Nothing has to be published or trusted, and no account is needed.
+- `tests/truth.py --image bashowl-test:13` builds its image by itself, and stops if git is missing or an ordinary user can't use sudo there. A check that was left out must not look like one that passed.
+- In the test images every user may use sudo without a password, because the tests run under whatever user id the person has.

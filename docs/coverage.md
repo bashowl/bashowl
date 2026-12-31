@@ -21,14 +21,10 @@ So no command that changes something is fully supported yet.
 
 ## Known wrong previews
 
-- `find . -delete -name '*.log'` deletes everything, because find reads its options in order. The preview names only the logs.
-- `rm -d d/e/* d/e` deletes the folder `d/e` too, once its files are gone. The preview says rm refuses.
-- `chmod 600 d d/f`, as an ordinary user, closes the folder `d` first and then can't reach `d/f`. The preview shows both as changed.
-- `sed -i 1d a.log a.log` counts the same file twice.
-- `rm -I a.log` says "it will ask before deleting". With one file it doesn't ask.
+None today. When you find one, write it here, or better, fix it and add a line to `KNOWN` in tests/truth.py, so that every run tries it.
 
-`make check` and `make check-debian` make up such commands rarely or never, so they didn't show these. The first boxes in
-PLAN.md fix both the previews and the tests.
+The random part of `make check` and `make check-debian` still makes up few commands like the ones that were wrong before. A box in
+[PLAN.md](../PLAN.md), version 0.1, changes that, and it may well find more.
 
 ## Known silence that misleads
 
@@ -129,7 +125,7 @@ something. All of them show nothing today.
 | `chgpasswd` | passwd | 1 | no |  |
 | `chgrp` | coreutils | 1 | no |  |
 | `chmem` | util-linux | 1 | no |  |
-| `chmod` | coreutils | 1 | partly | the same file given twice is counted twice |
+| `chmod` | coreutils | 1 | partly | --reference, -h, -H, -L and -P are declined |
 | `choom` | util-linux | 3 | no | or runs a command with these settings |
 | `chown` | coreutils | 1 | no |  |
 | `chpasswd` | passwd | 1 | no |  |
@@ -281,7 +277,7 @@ something. All of them show nothing today.
 | `file` | file | 4 | yes |  |
 | `filefrag` | e2fsprogs | 4 | yes |  |
 | `fincore` | util-linux-extra | 4 | yes |  |
-| `find` | findutils | 1 | partly | only -delete; -exec and -fprint are declined; options after -delete are read wrongly |
+| `find` | findutils | 1 | partly | only -delete; -exec, -fprint, -quit, -links, -L and a few mixes with -empty or -xtype are declined |
 | `findfs` | util-linux | 4 | yes |  |
 | `findmnt` | util-linux | 4 | yes |  |
 | `flock` | util-linux | 5 | no |  |
@@ -593,7 +589,7 @@ something. All of them show nothing today.
 | `return` | bash (built in) | 4 | yes |  |
 | `rev` | util-linux | 4 | yes |  |
 | `rgrep` | grep | 4 | yes |  |
-| `rm` | coreutils | 1 | partly | -I and read-only files: it doesn't say that rm will ask |
+| `rm` | coreutils | 1 | partly | read-only files: it doesn't say that rm will ask |
 | `rmail` | exim4-daemon-light * | 5 | no |  |
 | `rmdir` | coreutils | 1 | no |  |
 | `rmmod` | kmod | 3 | no |  |

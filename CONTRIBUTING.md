@@ -52,7 +52,7 @@ This is the best way to start. Every command is one small function in `src/engin
 2. **Add its name** to the list `BASHOWL_COMMANDS` at the top of the file.
 
 3. **Teach the test** to make up such commands: add one line to `cmd()` in `tests/truth.py`. Include the odd cases: files that
-   aren't there, folders, names with spaces, variables, wildcards. If your command can write the same text a file already has,
+   aren't there, folders, names with spaces, variables, wildcards. When you fix a wrong preview, add its command to `KNOWN` there. If your command can write the same text a file already has,
    add its name next to `'tee'` further down too.
 
 4. **Run** `make check` until it passes several times. Then see it for yourself: `make try && bash docs/try-bashowl.sh` opens

@@ -53,3 +53,4 @@ One line for each choice, newest last.
 - The tools have their own image on top of the test image, so that the other tests don't wait for them.
 - After Esc and what follows it, our rows are cleared before readline acts, because a command may be bound to the key. They come back with the next drawing.
 - With ble.sh, tests/mirror.py leaves out undo and ble.sh's suggestions: both depend on the moment, so that two shells with only ble.sh differ too. It waits longer after Tab and before Enter for the same reason.
+- What ble.sh lists after Tab also depends on the moment: two shells with only ble.sh sometimes differ in tests/mirror.py. A difference there counts only if two such shells never show it.

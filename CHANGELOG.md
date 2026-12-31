@@ -30,6 +30,8 @@ Wrong previews that are fixed:
 - `sed 1d nofile || rm a.log` showed nothing. It now shows the deletion, with "only if the part before || fails".
 - `mv other/link other`, where the link leads nowhere, is refused, because both names are the same link. The preview showed it as moved.
 - `cp` of a link that leads nowhere is an error without `-d` or `-r`. The preview showed a new file.
+- `cp -f a.log link.txt`, where the link leads to a file you may not change, replaces the link and leaves the file alone. The preview showed the
+  file as changed.
 - `mv` with 1,000 names took 2.4 seconds. It now takes 0.1.
 - `rm -r link/`, where `link` is a link to a folder, deletes everything in that folder and keeps the link. The preview said rm refuses.
 - `git clean -ffd` also deletes other git repositories inside this one. The preview left them out.

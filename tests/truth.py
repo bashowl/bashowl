@@ -316,6 +316,9 @@ def mix(opts, words):  # options usually come first, but the tools take them any
     return ' '.join(l)
 
 
+FREE = ' # clean.requireForce=false'  # one() then sets this in the scratch repository
+
+
 def cmd():
     k, c = one_cmd()
     if k in ('mv', 'cp', 'sed', 'chmod', 'tar', 'dd', 'rm', 'find') and R.random() < 0.25:  # does it end with an error?
@@ -465,13 +468,16 @@ def one_cmd():
         return k, ' '.join(['find', *roots, *l])
     if k == 'clean':
         opts = options(['-f', '-f', '-d', '-x', '-X', '-q', '--force', '-ff'], ['-n', '-e x', '-i', '--dry-run'])
-        return k, 'git clean ' + mix(opts + ['-f'] * (R.random() < 0.7), R.choice([[], [], names([1, 1, 2])]))
+        c = 'git clean ' + mix(opts + ['-f'] * (R.random() < 0.7), R.choice([[], [], ['nest'], names([1, 1, 2])]))
+        return k, c + FREE * (R.random() < 0.15)
     if R.random() < 0.1:  # a folder that is only empty once the names before it are gone
         d = R.choice(['src/inc', 'build/tmp', 'docs/img', 'empty', 'other/docs'])
         l = [d + '/*', spell(d)] + [any_()] * (R.random() < 0.3)
         if R.random() < 0.3:
             R.shuffle(l)
         return k, 'rm ' + mix([R.choice(['-d', '-d', '--dir', '-dv', '-fd'])], l)
+    if R.random() < 0.06:  # a link with a slash at the end
+        return k, 'rm ' + mix(options(['-r', '-r', '-f', '-d', '-i', '-I']), ['link' + R.choice(['/', '//'])] + [any_()] * (R.random() < 0.2))
     often = ['-r', '-r', '-R', '-f', '-f', '-d', '-v', '-i', '-I', '--recursive', '--force', '--dir', '--interactive=never', '--interactive=once']
     return k, 'rm ' + mix(options(often, ['--one-file-system', '--verbose', '--preserve-root', '--interactive', '-x', '--rec']), names([1, 1, 1, 2, 3]))
 
@@ -682,6 +688,21 @@ KNOWN_REMOVALS = {
         "find . -name src -delete && cp a.log new.txt",
         "find src -name '*.c' -delete < nofile",
     ],
+    'clean': [
+        'git clean -f',
+        'git clean -f nest',
+        'git clean -fd',
+        'git clean -ffd',
+        'git clean -f -d --force',
+        'git clean -qffdx nest',
+        'git clean -d',
+        'git clean -fx',
+        'git clean -fdx',
+        'git clean -X -f',
+        'git clean -fdX src',
+        'git clean -d' + FREE,
+        'git clean' + FREE,
+    ],
     'rm': [
         'rm -d src/inc/* src/inc',
         'rm -d src/inc src/inc/*',
@@ -711,6 +732,27 @@ KNOWN_REMOVALS = {
         'rm a.log < nofile',
         'rm a.log > new < src',
         'rm a.log 2> nodir/x',
+        'rm -r link/',
+        'rm -r link/ || cp a.log new.txt',
+        'rm -rf link/ && cp a.log new.txt',
+        'rm -rf link// && cp a.log new.txt',
+        'rm -ri link/',
+        'rm -rI link/',
+        'rm -r chain/ || cp a.log new.txt',
+        'rm -rf chain/ && cp a.log new.txt',
+        'rm link/ || cp a.log new.txt',
+        'rm -f link/ || cp a.log new.txt',
+        'rm -d link/ || cp a.log new.txt',
+        'rm link/ a.log',
+        'rm -r src/inc src/inc/. || cp a.log new.txt',
+        'rm -rf src/inc/. src/inc || cp a.log new.txt',
+        'rm -rf src . || cp a.log new.txt',
+        'rm -rf a.log src/. || cp b.log new.txt',
+        'rm -d empty/inside/. || cp a.log new.txt',
+        'rm -f src/. || cp a.log new.txt',
+        'rm -rf empty/inside/. || cp a.log new.txt',
+        'rm -r src/.// || cp a.log new.txt',
+        'rm -fd empty/inside/.. || cp a.log new.txt',
     ],
 }
 KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
@@ -753,6 +795,16 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         'rm -r src link/inc',
         'rm new > new',
         'rm -r src > src/new',
+        'rm -r a.log link/',
+        'rm -r link/ link',
+        'rm -df link/',
+        'rm -rf src/inc/ src/inc/. || cp a.log new.txt',
+        'rm -rf src src/.. && cp a.log new.txt',
+        'rm -fd docs/img/* docs/img/. || cp a.log new.txt',
+        'rm -fd . || cp a.log new.txt',
+        'rm -d -f empty/inside/.//',
+        'rm -df other/empty/ || cp a.log new.txt',
+        'rm -d other/empty/inside/ other/empty/',
     ],
     'find': [
         "find . -name '*.log' -delete -quit",
@@ -853,6 +905,13 @@ def one(job):
         open(D + '/.gitignore', 'w').write('*.o\n')
         run('git', 'add', '-A', 'src', 'docs', '.gitignore')
         run('git', 'commit', '-qm', '1')
+        if k == 'clean':  # a repository inside this one, which only a second -f deletes, names that git writes in quotes, and files it ignores
+            run('git', 'init', '-q', '--template=', 'nest')
+            os.makedirs(D + '/docs', exist_ok=True)
+            for p in ('nest/f', 'old.o', 'docs/old.o', 'say "hi" 5%d', 'back\\slash'):
+                open(f'{D}/{p}', 'w').close()
+            if FREE in c:
+                run('git', 'config', 'clean.requireForce', 'false')
         two = [p for p in ('src/main.c', 'docs/notes.txt') if os.path.exists(f'{D}/{p}')]
         for p in two:
             open(f'{D}/{p}', 'a').write('second\n')

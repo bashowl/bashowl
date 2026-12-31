@@ -514,7 +514,7 @@ _owl_split() { # path : its folder into q, its last part into p
 
 _owl_rm() {
   _owl_words "$@" && _owl_only fiIrRdv '--force|--recursive|--interactive|--dir|--verbose|--one-file-system|--preserve-root|--no-preserve-root' || return
-  local p l here odd= lap= rec= sys=() todo=() ask= force= at=0 keys=(); local -A gone=() dirs=()
+  local p l here odd= lap= rec= stay= sys=() todo=() ask= force= at=0 keys=(); local -A gone=() dirs=()
   _owl_has '[rR]' recursive && rec=1
   for p in "${flags[@]}"; do                                             # the last of -f, -i and -I decides
     case $p in
@@ -532,9 +532,11 @@ _owl_rm() {
       else _owl_fails "rm refuses to delete $p itself"; fi
       continue
     fi
-    [[ -e $p ]] && case ${p%/} in . | .. | */. | */..) _owl_fails "rm refuses to delete $p"; continue ;; esac
-    if [[ $p == */ && -L ${p%/} ]]; then _owl_fails "${p%/} is a link, so rm refuses it with a slash at the end"
-    elif [[ -d $p && ! -L $p ]]; then
+    l=${p%"${p##*[!/]}"}
+    [[ -d $p && ! $rec && $force && ( $l == @(.|*/.) || ( $p == */ && -L $l ) ) ]] && _owl_has d dir && { why="$p with -d and -f ends differently in different versions of rm"; return; }
+    [[ -e $p && $force && $l == *[!./]*/@(.|..) ]] && for l in "${todo[@]}"; do [[ -d $l && ! -L $l ]] && { why="$p may be gone by then, and rm refuses it only if it is still there"; return; }; done
+    [[ -e $p ]] && case ${p%"${p##*[!/]}"} in . | .. | */. | */..) _owl_fails "rm refuses to delete $p"; continue ;; esac
+    if [[ -d $p && ! -L $p ]]; then                                      # link/ too: rm empties its folder and keeps the link
       if [[ $rec ]]; then
         [[ -n $HOME && $p -ef $HOME ]] && warn+=("this is your whole home folder")
         [[ $p =~ ^/+[^/]+/*$ ]] && sys+=("$p")
@@ -544,8 +546,14 @@ _owl_rm() {
     elif [[ -e $p || -L $p ]]; then todo+=("$p")
     elif [[ ! $force ]]; then _owl_missing "$p"; fi
   done
+  for p in "${todo[@]}"; do l=${p%"${p##*[!/]}"}; [[ $p == */ && -L $l ]] && stay=$l; done
+  [[ $stay ]] && (( ${#args[@]} > 1 )) && { why="$stay is a link with a slash at the end, next to other names"; return; }
   [[ $rec ]] || flat=1; _owl_under "${todo[@]}"; flat=
-  if (( ${#todo[@]} > 1 )); then
+  if [[ $stay ]]; then
+    [[ -r $stay/ && -w $stay/ && -x $stay/ ]] || { why="you may not change what is in $stay"; return; }
+    found=("${found[@]:1}"); note+=("$stay is a link: with a slash at the end, rm empties its folder and keeps the link")
+    [[ $force ]] || last=fail
+  elif (( ${#todo[@]} > 1 )); then
     _owl_once "${todo[@]}" || return
     local -A all=(); (( ${#reply[@]} < ${#todo[@]} )) && lap=1; for p in "${keys[@]}"; do all[${p:-/}]=1; done; [[ ${all[/]} ]] && lap=1
     at=0; gone=() here=$(builtin pwd -P); for p in "${keys[@]}"; do      # deleted already, so rm reports an error
@@ -916,9 +924,11 @@ _owl_git() {
     clean)
       _owl_only fdxXqn '--force|--quiet|--dry-run' 'ei' || return
       _owl_has n dry-run && return
-      _owl_has f force || { _owl_fails "git clean does nothing without -f"; return; }
-      for a in "${flags[@]}"; do a=${a//[fq]/}; [[ $a == -[dxX]* ]] && k+=("$a"); done
-      while IFS= read -r p; do [[ $p == 'Would remove '* ]] || continue; p=${p#Would remove }; _owl_under "${p%/}"; del+=("${found[@]}"); done < <("${g[@]}" clean -n "${k[@]}" -- "${args[@]}" 2>/dev/null) ;;
+      _owl_has f force || [[ $("${g[@]}" config --type=bool clean.requireForce 2>/dev/null) == false ]] || { _owl_fails "git clean does nothing without -f"; return; }
+      for a in "${flags[@]}"; do [[ $a == --* ]] || a=${a//q/}; [[ $a == @(-[fdxX]*|--force) ]] && k+=("$a"); done   # a second -f counts: it takes other repositories too
+      while IFS= read -r p; do [[ $p == 'Would remove '* ]] || continue; p=${p#Would remove }
+        [[ $p == \"* ]] && p=${p:1:-1} && printf -v p "${p//%/%%}"          # git writes an odd name as "a\"b", and printf reads that the same way
+        _owl_under "${p%/}"; del+=("${found[@]}"); done < <("${g[@]}" clean -n "${k[@]}" -- "${args[@]}" 2>/dev/null) ;;
     reset)
       _owl_has '' hard || return; _owl_only q '--hard|--quiet' || return
       (( ${#args[@]} > 1 )) && return

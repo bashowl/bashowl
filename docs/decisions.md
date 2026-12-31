@@ -35,3 +35,8 @@ One line for each choice, newest last.
 - `>` onto a file that the command itself works on gets no preview, because bash empties it first.
 - `sed -i` with `q` and more than one file gets no preview: sed stops at the first file where q runs, and which one depends on the text.
 - What follows `||` is shown when nobody can know how the first part ends, as after `sed` without `-i`, with the note "only if the part before || fails".
+- The plugin keeps the text of engine.bash and only the copies of the shell run it. A preview takes about 3 ms longer, a new terminal opens about 3 ms sooner, and Tab, `set` and `declare -F` show nothing of ours but the command `bashowl`.
+- tests/mirror.py gives the plain bash a command named `bashowl` too, so that Tab must offer exactly the same in both.
+- Ctrl-C while bash is still busy with the keys before it ends differently in two plain shells too, so tests/mirror.py waits after each key, and longer after Tab.
+- When a Tab list fills the window, a preview scrolls it up by as many rows as it needs. tests/mirror.py allows up to seven there, and still compares every other row.
+- With `set -k` there is no preview: bash then takes every `x=y` away from the command, wherever it stands.

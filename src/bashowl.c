@@ -48,7 +48,7 @@ extern char *alias_expand(const char *);
 extern void *make_new_array_variable(char *), *bind_array_element(void *, long, char *, int), *xmalloc(size_t);
 extern int parse_and_execute(char *, const char *, int), subshell_environment;
 extern void without_job_control(void), restore_original_signals(void), setifs(void *);
-extern int change_flag(int, int), function_trace_mode, error_trace_mode, unbound_vars_is_error;
+extern int change_flag(int, int), function_trace_mode, error_trace_mode, unbound_vars_is_error, place_keywords_in_env;
 extern void *shell_variables, *global_variables, *find_variable(const char *), *bind_variable(const char *, char *, int);
 extern int variable_context;
 extern char *get_string_value(const char *);
@@ -62,6 +62,7 @@ extern WORD_LIST *make_word_list(WORD_DESC *, WORD_LIST *), *expand_words(WORD_L
 
 static int enabled, job = -1, nrows, stale, drawn, strict;
 static pid_t worker;
+static char *engine, *commands;    /* the text of engine.bash, and the list of commands at its top */
 static char row[ROWS][ROW_BYTES], tint[ROWS], *last, inbox[65536];
 static size_t have;
 
@@ -81,6 +82,18 @@ static char *resolve(const char *line) {
   return a;
 }
 
+/* Reads engine.bash. Only the copies of the shell run it, so that its functions never show up in the real one. */
+static int read_engine(const char *path) {
+  static const char mark[] = "\nBASHOWL_COMMANDS='";
+  char *text = NULL, *list; size_t room = 0; FILE *f = fopen(path, "re"); ssize_t n = f ? getdelim(&text, &room, 0, f) : -1;
+  if (f) fclose(f);
+  if (n <= 0 || !(list = strstr(text, mark))) { free(text); return 0; }
+  list += sizeof mark - 1;
+  free(engine); free(commands);
+  engine = text; commands = strndup(list, strcspn(list, "'"));
+  return 1;
+}
+
 /* Cheap check, so that most lines never start a worker at all. */
 static int listed(const char *list, const char *w, size_t len) {
   size_t n;
@@ -89,14 +102,13 @@ static int listed(const char *list, const char *w, size_t len) {
 }
 
 static int worth_a_look(const char *s) {
-  const char *list = get_string_value("BASHOWL_COMMANDS");      /* set at the top of engine.bash */
   if (strchr(s, '>')) return 1;
-  while (list && *s) {
+  while (commands && *s) {
     size_t n; const char *slash, *w;
     s += strspn(s, " \t;&|(\\");
     n = strcspn(s, " \t;&|()");
     for (w = s, slash = s; slash < s + n; slash++) if (*slash == '/') w = slash + 1;
-    if (s[n] && listed(list, w, s + n - w)) return 1;
+    if (s[n] && listed(commands, w, s + n - w)) return 1;
     s += n; if (*s) s++;
   }
   return 0;
@@ -164,6 +176,10 @@ static int run_engine(const char *line) {
   for (i = 0; off[i]; i++) change_flag(off[i], '+');
   void *words = make_new_array_variable(copy("OWL_TOK"));
   for (i = 0; t && t[i]; i++) bind_array_element(words, i, t[i], 0);
+  if (place_keywords_in_env) {                      /* set -k takes x=y away from the command, wherever it stands */
+    puts(find_variable("OWL_PLAIN") ? "no preview: set -k is on" : "d\tno preview: set -k is on\n="); fflush(stdout); return 0;
+  }
+  if (engine) parse_and_execute(copy(engine), "bashowl", EVAL_FLAGS);
   i = parse_and_execute(copy("_owl_main"), "bashowl", EVAL_FLAGS);
   fflush(stdout);
   return i != 0;
@@ -341,6 +357,9 @@ static void off(void) {
 
 static int say(WORD_LIST *args) {
   const char *verb = args ? args->word->word : "status";
+  if (!strcmp(verb, "on") && args->next && !read_engine(args->next->word->word)) {
+    fprintf(stderr, "bashowl stays off: %s is missing or damaged\n", args->next->word->word); return 1;
+  }
   if (!strcmp(verb, "on")) { rl_getc_function = on_wait; rl_deprep_term_function = on_finish; enabled = 1; return 0; }
   if (!strcmp(verb, "off")) { off(); return 0; }
   if (!strcmp(verb, "status")) { printf("bashowl is %s\n", enabled ? "on" : "off"); return 0; }

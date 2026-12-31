@@ -61,6 +61,12 @@ When a variable is empty:
 - `cd $x && rm -rf *` goes to your home folder when x is empty. The preview showed the files of the folder you were in.
 - `: ${x:=build}; rm -rf $x/` and `printf -v x build; rm -rf $x/` said that x is empty. They now get "no preview".
 
+In your shell:
+
+- Pressing Tab twice where a command goes listed 38 inner functions of bashowl, such as `_owl_rm`. `set` and `declare -F` did too. They
+  are gone. The only name it adds is the command `bashowl`.
+- With `set -k`, no preview came at all, without a reason. It now says "no preview: set -k is on".
+
 ## 0.0
 
 The first version people can try. It is a prototype for bash.

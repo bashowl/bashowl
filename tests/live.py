@@ -13,6 +13,7 @@ import os, pty, select, time, sys, fcntl, termios, struct, hashlib, subprocess, 
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
 OWN = {}
+ONE_NAME = 'bashowl() { :; };'  # gives a plain shell the one command that the plugin adds, so that Tab must offer the same
 
 
 def contain():
@@ -149,13 +150,13 @@ class T:
 
     def close(s):
         try:
-            os.close(s.fd)
-        except OSError:
-            pass
-        try:
-            os.kill(s.pid, 9)
+            os.kill(s.pid, 9)  # before the terminal goes, or bash has time to run an EXIT trap
             os.waitpid(s.pid, 0)
         except Exception:
+            pass
+        try:
+            os.close(s.fd)
+        except OSError:
             pass
 
 
@@ -481,6 +482,25 @@ if __name__ == '__main__':
         q.pump(0.2)
     ok.append(('Tab list looks the same as in a plain shell', p.lines()[:3] == q.lines()[:3]))
     p.close()
+    q.close()
+    p = T(C, deb, False, extra=ONE_NAME)
+    q = T(C, deb, True)
+    for x in (p, q):
+        x.send('\t\t')
+        x.wait(lambda s: 'possibilities' in s)
+    ok.append(
+        (
+            'Tab offers one more command, bashowl, and nothing else',
+            'possibilities' in p.text() and p.text() == q.text(),
+        )
+    )
+    p.close()
+    q.close()
+    q = T(C, deb, True)
+    q.type("set | grep -aic '^_*owl\\|^bashowl'")
+    q.send('\r')
+    q.pump(0.3)
+    ok.append(('leaves no functions or variables in your shell', '0' in q.lines()))
     q.close()
     t.close()
     print(name, '|', sum(b for _, b in ok), 'of', len(ok), 'everyday checks pass', [a for a, b in ok if not b])

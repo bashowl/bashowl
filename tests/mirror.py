@@ -36,6 +36,7 @@ keys = {
     'Ctrl-L': '\x0c',
     'Ctrl-C': '\x03',
     'Tab': '\t',
+    'Tab twice': '\t\t',
 }
 text = [
     'mv draft.txt ',
@@ -54,16 +55,35 @@ text = [
     'averyverylongfoldernamethatwraps/',
     'echo ',
 ]
+ROWS = 40
+
+
+def compare(a, b):
+    """Are the line and the cursor the same in both? Also returns the rows below them in b.
+
+    When plain bash fills the whole window, a preview of up to seven rows has scrolled b that much further."""
+    L = a.lines()
+    while L and not L[-1]:
+        L.pop()
+    n = max(len(L), a.screen.cursor.y + 1)
+    L, M = a.lines()[:n], b.lines()
+    p, q = a.screen.cursor, b.screen.cursor
+    for up in range(8 if n == ROWS else 1):
+        if M[: n - up] == L[up:] and (p.x, p.y - up) == (q.x, q.y):
+            return True, [x for x in M[n - up :] if x], n
+    return False, [], n
+
+
 bad = 0
 steps = 0
 shown = 0
 while steps < N:
     k = dict(
         cols=R.choice([40, 57, 74, 100]),
-        rows=40,
+        rows=ROWS,
         ps1=R.choice(['$ ', r'\W $ ', r'\[\e[1;32m\]you@debian\[\e[0m\]:\[\e[34m\]\w\[\e[0m\]\$ ', r'\n\W\n> ']),
     )
-    a, b = live.T(C, deb, False, **k), live.T(C, deb, True, **k)
+    a, b = live.T(C, deb, False, extra=live.ONE_NAME, **k), live.T(C, deb, True, **k)
     log = []
     for t in (a, b):
         t.type("HISTFILE=; echo one")
@@ -83,27 +103,16 @@ while steps < N:
         for t in (a, b):
             t.send(s)
         for t in (a, b):
-            t.pump(0.045)
+            t.pump(0.3 if '\t' in s else 0.045)  # Ctrl-C while bash still looks for names ends differently in any two shells
         log.append(w)
         steps += 1
-        L = a.lines()
-        while L and not L[-1]:
-            L.pop()
-        n = max(len(L), a.screen.cursor.y + 1)
-        L = a.lines()[:n]
-        M = b.lines()
-        rest = [x for x in M[n:] if x]
+        same, rest, n = compare(a, b)
         shown += bool(rest)
-        if (
-            M[:n] != L
-            or (a.screen.cursor.x, a.screen.cursor.y) != (b.screen.cursor.x, b.screen.cursor.y)
-            or any(not x.startswith('  ') for x in rest)
-        ):
+        if not same or any(not x.startswith('  ') for x in rest):
             for t in (a, b):
                 t.pump(0.4)
-            M = b.lines()
-            L = a.lines()[:n]
-            if M[:n] != L or (a.screen.cursor.x, a.screen.cursor.y) != (b.screen.cursor.x, b.screen.cursor.y):
+            same, _, n = compare(a, b)
+            if not same:
                 bad += 1
                 print(
                     name,
@@ -113,11 +122,11 @@ while steps < N:
                     '\n  plain :',
                     a.screen.cursor.y,
                     a.screen.cursor.x,
-                    L,
+                    a.lines()[:n],
                     '\n  plugin:',
                     b.screen.cursor.y,
                     b.screen.cursor.x,
-                    [x for x in M if x],
+                    [x for x in b.lines() if x],
                 )
                 break
         if n > 28:

@@ -101,7 +101,7 @@ A pull request may cover less than this. docs/coverage.md says "partly" until al
 
 `src/bashowl.c` is a plugin that bash loads into itself. It hooks into readline, the part of bash that draws the line
 you type. When the line starts with a command it knows, it makes a copy of your shell in the background. In that copy,
-`src/engine.bash` reads the line, looks at the files, and sends back up to seven rows of text. The plugin draws them under
+`src/engine.bash` is loaded, reads the line, looks at the files, and sends back up to seven rows of text. The plugin draws them under
 the line and removes them when you press Enter. Typing never waits for any of this.
 
 `CLAUDE.md` lists the traps we already fell into. Read it before you change the plugin.

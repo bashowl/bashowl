@@ -41,11 +41,12 @@ Wrong previews that are fixed:
 - `rm`, `chmod` and `tee` count a file once, also when it comes up twice as `a.log ./a.log`.
 - On a system without `diff`, such as Fedora's container image, `sed -i` showed that nothing changes. It now says "no preview: this needs diff".
 
-When rm asks:
+When a command asks:
 
 - `rm` says when it will ask about a read-only file, and how many there are. It knows when rm won't ask: with `-f`, with `sudo`,
   as root, and when its input isn't a terminal, as in `ls | rm a.log`.
 - "it will ask before deleting" could fall off the end when several names had mistakes. It now comes first.
+- `mv -i link folder docs`, where both would get the same name in docs, asks before it refuses the folder. The preview didn't say so.
 - `echo hi |& rm a.log` was read as two separate commands.
 
 New "no preview" answers, where the answer isn't clear:

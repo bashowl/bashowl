@@ -638,7 +638,7 @@ _owl_place() { # cp|mv : works out where each source lands
         if [[ $verb == cp ]]; then note+=("$s comes up twice, so cp copies it once"); else _owl_fails "$s has moved already, so mv cannot find it"; fi
       elif [[ $keep && ( $verb == mv || ! $dir ) ]]; then _owl_leaves "$t exists by then"
       elif [[ $dir && -d $f && ! -L $f ]]; then why="two folders would both become $t"; return
-      else [[ $inter && ! $dir ]] && asks=1; _owl_fails "two sources share the name ${t##*/}, so $verb will refuse the second"; fi
+      else [[ $inter && ( $verb == mv || ! $dir ) ]] && asks=1; _owl_fails "two sources share the name ${t##*/}, so $verb will refuse the second"; fi
       continue
     fi
     if [[ -e $t && $s -ef $t ]]; then

@@ -54,3 +54,7 @@ One line for each choice, newest last.
 - After Esc and what follows it, our rows are cleared before readline acts, because a command may be bound to the key. They come back with the next drawing.
 - With ble.sh, tests/mirror.py leaves out undo and ble.sh's suggestions: both depend on the moment, so that two shells with only ble.sh differ too. It waits longer after Tab and before Enter for the same reason.
 - What ble.sh lists after Tab also depends on the moment: two shells with only ble.sh sometimes differ in tests/mirror.py. A difference there counts only if two such shells never show it.
+- On GitHub each system is one job that runs every check after the other, also when an earlier one failed, so that one look shows all that is wrong. The jobs run side by side.
+- GitHub's jobs use podman as an ordinary user, as CONTRIBUTING.md suggests, because that is what most people here will have. Cloud sessions use docker as root, so both are tried.
+- The numbers in the README are copied by hand from a run on GitHub. A job that writes them would need the right to change main.
+- The typing tests unblock all signals before they start bash. `podman run --init` starts everything with Ctrl-Z blocked, and a real terminal doesn't.

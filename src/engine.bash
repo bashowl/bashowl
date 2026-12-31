@@ -606,15 +606,16 @@ _owl_tee() { # something | tee [-a] file...
   local f t l=() keys=()
   for f in "${args[@]}"; do
     [[ $f == */?(.) && ! -d $f ]] && { _owl_fails "there is no folder ${f%/*}, so tee skips it"; continue; }
-    [[ -L $f ]] && { [[ -e $f ]] || { why="$f is a broken link"; return; }; f=$(realpath -- "$f"); f=${f#"$PWD"/}; }; l+=("$f")
+    [[ -L $f ]] && { [[ -e $f ]] || { why="$f is a broken link"; return; }; f=$(realpath -- "$f"); f=${f#"$PWD"/}; }
+    [[ $f != */* || -d ${f%/*}/ ]] || { _owl_fails "there is no folder ${f%/*}, so tee skips it"; continue; }
+    l+=("$f")
   done
   [[ $why ]] && return; _owl_once "${l[@]}" || return
   for t in "${reply[@]}"; do
     if [[ -c $t || -p $t || -b $t ]]; then continue                     # /dev/null and friends: nothing to lose
     elif [[ -d $t ]]; then _owl_fails "$t is a folder, so tee skips it"
     elif [[ -e $t ]]; then if _owl_has a append; then chg+=("$t"); what='the end of'; else over+=("$t"); fi
-    elif [[ $t != */* || -d ${t%/*}/ ]]; then make+=("$t")
-    else _owl_fails "there is no folder ${t%/*}, so tee skips it"; fi
+    else make+=("$t"); fi
   done
 }
 

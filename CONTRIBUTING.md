@@ -10,6 +10,24 @@ make check
 `make check` makes up 1,000 random commands, asks for each preview, really runs the command in a scratch folder under
 `/tmp`, and compares. It takes about 15 seconds and never deletes anything.
 
+## The five kinds of commands
+
+A command is supported when bashowl gives the right answer for its kind, for every option in its manual page.
+
+| Kind | Examples | The right answer |
+|---|---|---|
+| 1. Changes things, and reading shows what | `rm`, `mv`, `ln`, `mkfs` | exactly what will change |
+| 2. Can be asked to simulate | `apt-get -s` | what the tool says would change |
+| 3. Can be looked up | `systemctl stop`, `kill`, `umount` | what is running, who uses it, what depends on it |
+| 4. Only reads | `ls`, `cat`, `grep` | nothing at all |
+| 5. Runs other code | `./install.sh`, `python app.py`, `ssh` | one line that says what would run; for `bash -c 'rm x'`, what is inside |
+
+Kind 2 has conditions: the manual promises that nothing changes, it needs no root and no network, it runs no code from the folder, and
+it answers in time. `make -n` fails them, because it can still run parts of the Makefile.
+
+[docs/coverage.md](docs/coverage.md) lists every command with its kind and what works today. Pick one that says "no" or "partly". The
+ones people use most, or that do the most damage, come first. [PLAN.md](PLAN.md) has the order.
+
 ## Add a command
 
 This is the best way to start. Every command is one small function in `src/engine.bash`. Here is how `tee` was added:
@@ -40,15 +58,32 @@ This is the best way to start. Every command is one small function in `src/engin
 4. **Run** `make check` until it passes several times. Then see it for yourself: `make try && bash docs/try-bashowl.sh` opens
    a practice shell with your version.
 
-Then open a pull request. GitHub runs the same check on Ubuntu and on Debian 12, 13 and testing, and shows the result there.
+5. **Change its line** in docs/coverage.md.
 
-If your command deletes files, its test runs only inside a container. Install one (`sudo apt install podman`) and run:
+Then open a pull request. GitHub runs the same check on Ubuntu and on Debian 12, 13 and testing, and shows the result there. It leaves
+out commands that delete files, so run `make check-debian` yourself and put what it printed in the pull request.
+
+If your command deletes files or needs root, its test runs only inside a container. Install one (`sudo apt install podman`) and run:
 
 ```
 python3 tests/truth.py 1000 --image debian:13 --removals
 ```
 
 The container has no network and sees nothing of your computer except one new folder.
+
+Version 0.2 gives each command its own file, and these steps change then.
+
+## When a command is finished
+
+A pull request may cover less than this. docs/coverage.md says "partly" until all of it is true:
+
+- You have read its manual page on Debian 12, 13 and testing. Every option is handled, harmless, or declined with a reason.
+- It has at least ten examples with the odd cases: missing files, folders, links, names with spaces, line breaks or a leading dash,
+  variables, wildcards, missing permissions.
+- The random test makes up commands with all its options, in any order, and with the same file twice. 1,000 runs on each system, inside
+  containers, without one wrong preview.
+- It also works behind sudo, in a pipe, after `cd`, through an alias and in a root shell.
+- It takes under 20 ms in a normal folder, and under 300 ms in a folder with 100,000 files or when it asks another tool.
 
 ## Two rules
 

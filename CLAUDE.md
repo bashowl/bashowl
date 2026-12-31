@@ -2,6 +2,10 @@
 
 Shows what a command will do while someone types it in bash. A wrong preview is worse than none.
 
+The goal is the right answer for every command, including those with `sudo`, so that people can leave it on in every shell, root's too.
+PLAN.md has the versions and their boxes, docs/coverage.md every command with its kind and status, CONTRIBUTING.md the five kinds
+and when a command is finished, and docs/decisions.md the choices already made.
+
 ## Commands
 
 - Build: `make` (needs only gcc)
@@ -14,24 +18,35 @@ Shows what a command will do while someone types it in bash. A wrong preview is 
 
 ## How a change gets in
 
-- Take one box from PLAN.md at a time, on its own branch, in small commits.
-- When the checks pass, open a pull request. Put the numbers they printed in its description, and tick the box in the same pull request.
+- Take one box of PLAN.md, or one small family of commands. New branch from main, small commits, one pull request.
+- Run every check above on the final code: `make check` three times, the others once. Put what they printed in the pull request, and
+  tick the box there.
+- Every bug you find gets a test that fails without its fix.
+- When a command gets better or worse, change its line in docs/coverage.md. Write each choice in one line in docs/decisions.md.
+- README, CHANGELOG and the web page say only what is true now, including what doesn't work yet.
 - Push only your own branch. A person merges, tags and releases.
 
 ## In a cloud session
 
 - Docker is there but not running. Start it with `dockerd > /tmp/dockerd.log 2>&1 &`.
 - The typing tests need pyte: `pip install --break-system-packages pyte`.
+- Docker Hub can be reached, deb.debian.org can't. `buildpack-deps:trixie` is Debian 13 with git.
 - Everything starts as root. `tests/truth.py` steps down to an ordinary user by itself.
 
 ## Rules
 
 - Never run what the user is typing, and never expand anything that could run code.
 - When unsure, set `why` and stop. Never guess, and never show nothing when something went wrong.
-- Test commands that delete files only through `tests/truth.py --image`. Never on this computer.
+- Silence must mean "this changes nothing". Today it can also mean "I don't know this command"; don't add more of that.
+- Never run sudo, not even `sudo -n`. Never ask for a password or read with more rights than the person has. Say "at least" when you
+  can't see everything.
+- Ask another tool only if its manual promises that nothing changes, it needs no root and no network, it runs no code from the folder,
+  and it answers in time. `apt-get -s` qualifies, `make -n` doesn't.
+- Test commands that delete files or need root only inside a throwaway container or virtual machine, for example with
+  `tests/truth.py --image`. Never on this computer.
 - Never loosen a test to make it pass. Fix the preview, or decline it with a clear reason.
 - Test the plugin the way people load it: from the startup file, in a real terminal. Loading it at the prompt hides bugs.
-- No paid services, no network use, no telemetry, nothing extra for users to install.
+- No paid services, no telemetry, nothing extra for users to install. No network use, unless the person presses a key for it.
 - Text on screen is plain English: short, lower case, no jargon.
 
 ## Traps we already fell into
@@ -48,3 +63,5 @@ Shows what a command will do while someone types it in bash. A wrong preview is 
 - Test as an ordinary user, not as root. Root never meets a permission problem, and that hid real mistakes: `chmod -R 600 folder` locks its owner out halfway, `cp` can't replace a read-only file but `mv` can, and `sudo` does not cover a `>`.
 - git's messages are translated. Read them with LC_ALL=C.
 - `history_tokenize` splits `&>>` into `&>` and `>`.
+- The random tests find only what they make up. They passed for `find . -name x -delete` while `find . -delete -name x` was wrong.
+  When you add a command, make up its options in every order and the same file twice.

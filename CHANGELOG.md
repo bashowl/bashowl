@@ -37,6 +37,7 @@ Wrong previews that are fixed:
 - `git clean -ffd` also deletes other git repositories inside this one. The preview left them out.
 - `git clean -f` left out files with a quote, a backslash or a line break in their name.
 - `git clean -d` deletes without `-f` when git's setting clean.requireForce is off. The preview said it does nothing.
+- `tee nodir/../new.txt new.txt`, where `nodir` doesn't exist, creates new.txt through the second name. The preview showed nothing created.
 - `rm`, `chmod` and `tee` count a file once, also when it comes up twice as `a.log ./a.log`.
 - On a system without `diff`, such as Fedora's container image, `sed -i` showed that nothing changes. It now says "no preview: this needs diff".
 

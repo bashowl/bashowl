@@ -645,6 +645,8 @@ KNOWN = {
         'echo hi | tee a.log ./a.log',
         'echo hi | tee -a notes.txt link.txt',
         'echo hi | tee new/. new',
+        'echo hi | tee nodir/../docs/new docs/new',
+        'echo hi | tee docs/new nodir/../docs/new nodir/x',
     ],
     'tar': [
         'tar -C docs -xf t.tar -C img',

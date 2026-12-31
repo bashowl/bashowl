@@ -61,8 +61,8 @@ This is the best way to start. Every command is one small function in `src/engin
 
 5. **Change its line** in docs/coverage.md.
 
-Then open a pull request. GitHub runs the same check on Ubuntu and on Debian 12, 13 and testing, and shows the result there. It leaves
-out commands that delete files, so run `make check-debian` yourself and put what it printed in the pull request.
+Then open a pull request. GitHub runs every check on all six systems, in containers and also with commands that delete files. That takes
+about ten minutes. A check that fails turns the pull request red, and the summary of the run shows the numbers for each system.
 
 If your command deletes files or needs root, its test runs only inside a container. Install one (`sudo apt install podman`) and run:
 

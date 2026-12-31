@@ -40,3 +40,6 @@ One line for each choice, newest last.
 - Ctrl-C while bash is still busy with the keys before it ends differently in two plain shells too, so tests/mirror.py waits after each key, and longer after Tab.
 - When a Tab list fills the window, a preview scrolls it up by as many rows as it needs. tests/mirror.py allows up to seven there, and still compares every other row.
 - With `set -k` there is no preview: bash then takes every `x=y` away from the command, wherever it stands.
+- `rm -r link/` shows what is behind the link as deleted, because rm empties that folder before it fails on the link itself. With other names next to it there is no preview.
+- For `git clean` the preview asks git itself, with every `-f` it was given: `-n` still wins, and the second `-f` decides whether other repositories go too.
+- In the random tests, `git clean` runs in a folder with another repository in it, with names git has to quote and files it ignores, and sometimes with clean.requireForce off.

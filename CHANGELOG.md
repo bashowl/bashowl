@@ -29,6 +29,10 @@ Wrong previews that are fixed:
 - `dd` into a link shows the file the link points to, and `dd` from a folder is an error.
 - `sed 1d nofile || rm a.log` showed nothing. It now shows the deletion, with "only if the part before || fails".
 - `mv` with 1,000 names took 2.4 seconds. It now takes 0.1.
+- `rm -r link/`, where `link` is a link to a folder, deletes everything in that folder and keeps the link. The preview said rm refuses.
+- `git clean -ffd` also deletes other git repositories inside this one. The preview left them out.
+- `git clean -f` left out files with a quote, a backslash or a line break in their name.
+- `git clean -d` deletes without `-f` when git's setting clean.requireForce is off. The preview said it does nothing.
 - `rm`, `chmod` and `tee` count a file once, also when it comes up twice as `a.log ./a.log`.
 
 When rm asks:
@@ -49,6 +53,8 @@ New "no preview" answers, where the answer isn't clear:
 - `find -delete` with `-quit`, `-links`, `-L`, folders inside each other, or some mixes with `-empty`, `-xtype` or `-writable`.
 - `mv` or `cp -r` with two different folders of the same name, or `cp -r` with a name inside a folder that an earlier one changes.
 - What comes after `&&` or `||` when `mv -n` or `cp -n` leaves a file alone: some versions, such as mv on Ubuntu 24.04, call that an error.
+- `rm -r link/ a.log`: a link with a slash at the end, next to other names. Also `rm -df link/` and `rm -df folder/.`, which end differently in different versions of rm, and
+  `rm -rf folder folder/.`, where rm refuses the second name only if it is still there.
 - `chmod -h`, which Debian testing has. The preview took `-h` for the permissions to set.
 - `rm` with several names, when one goes through a link or `..` after a folder that is deleted first.
 

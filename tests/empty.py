@@ -78,7 +78,7 @@ class Box(T):
         s.stream = pyte.ByteStream(s.screen)
         make = [TOOL, 'create', '-it', '--rm', '--network', 'none', image, 'bash', '-c', start, 'x', user]
         s.box = subprocess.run(make, check=True, capture_output=True, text=True).stdout.strip()
-        subprocess.run([TOOL, 'cp', '-q', SRC, s.box + ':/opt/bashowl'], check=True)
+        subprocess.run([TOOL, 'cp', SRC, s.box + ':/opt/bashowl'], check=True, capture_output=True)
         s.pid, s.fd = pty.fork()
         if s.pid == 0:
             fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 130, 0, 0))

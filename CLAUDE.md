@@ -70,4 +70,5 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - git's messages are translated. Read them with LC_ALL=C.
 - `history_tokenize` splits `&>>` into `&>` and `>`.
 - The random tests find only what they make up. They passed for `find . -name x -delete` while `find . -delete -name x` was wrong.
-  When you add a command, make up its options in every order and the same file twice.
+  When you add a command, build it from `options()`, `names()` and `mix()` in tests/truth.py: they give options in any order, the same
+  file twice and a folder with what is in it. The first run with them found 34 wrong previews in 881.

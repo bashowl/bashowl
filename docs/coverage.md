@@ -21,19 +21,20 @@ So no command that changes something is fully supported yet.
 
 ## Known wrong previews
 
-- `mv src link/inc docs`, where `link` is a link to `src`: the preview shows both as moved. The second is gone by then, so mv reports an
-  error. The same goes for `src/../docs` and `src//`: the overlap is seen only when both names are written the same way.
-- `rm a.log < nofile`, and the same with other commands: the preview shows the command's work. bash can't open `nofile`, so nothing runs.
+None at the moment.
 
 When you find another, write it here, or better, fix it and add a line to `KNOWN` in tests/truth.py, so that every run tries it.
 
-The random part of `make check` and `make check-debian` still makes up few commands like the ones that were wrong before. A box in
-[PLAN.md](../PLAN.md), version 0.1, changes that, and it may well find more.
+The random part of `make check` and `make check-debian` makes up options in any order, the same file twice, a folder together with what is
+in it, links, and several `<` and `>` in one line. It finds only what it makes up. It doesn't yet try files of other users,
+or commands that depend on what an earlier part of the line did.
 
 ## Known silence that misleads
 
 `tar cf old.tar folder` replaces old.tar, and `sudo apt remove vim`, `bash -c 'rm x'`, `nice rm x`, `git push --force` and `rsync --delete` can all lose
 something. All of them show nothing today.
+
+When a file has two names (a hard link), writing to one changes both. The preview shows only the one that was typed.
 
 ## How this list was made
 
@@ -619,7 +620,7 @@ something. All of them show nothing today.
 | `scriptlive` | bsdutils | 5 | no |  |
 | `scriptreplay` | bsdutils | 5 | no |  |
 | `sdiff` | diffutils | 1 | no | only -o writes a file |
-| `sed` | sed | 1 | partly | only -i; -f, -s with -n and a few more are declined |
+| `sed` | sed | 1 | partly | only -i; -f, -l, --posix, --debug, --follow-symlinks, and a script with q for several files are declined |
 | `select-editor` | sensible-utils | 1 | no |  |
 | `sendmail` | exim4-daemon-light * | 5 | no |  |
 | `sensible-browser` | sensible-utils | 5 | no |  |

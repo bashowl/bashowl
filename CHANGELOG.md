@@ -30,6 +30,8 @@ Wrong previews that are fixed:
 - `sed 1d nofile || rm a.log` showed nothing. It now shows the deletion, with "only if the part before || fails".
 - `mv other/link other`, where the link leads nowhere, is refused, because both names are the same link. The preview showed it as moved.
 - `cp` of a link that leads nowhere is an error without `-d` or `-r`. The preview showed a new file.
+- `cp -f a.log link.txt`, where the link leads to a file you may not change, replaces the link and leaves the file alone. The preview showed the
+  file as changed.
 - `mv` with 1,000 names took 2.4 seconds. It now takes 0.1.
 - `rm -r link/`, where `link` is a link to a folder, deletes everything in that folder and keeps the link. The preview said rm refuses.
 - `git clean -ffd` also deletes other git repositories inside this one. The preview left them out.
@@ -74,6 +76,11 @@ In your shell:
 
 - Pressing Tab twice where a command goes listed 38 inner functions of bashowl, such as `_owl_rm`. `set` and `declare -F` did too. They
   are gone. The only name it adds is the command `bashowl`.
+- After a key such as Alt-X or F5 that you gave a command with `bind -x`, the end of a preview row could stay next to your line and look like
+  part of it, as in `mv draft.txt notes.txtes.txt`.
+- It is now tested next to bash-completion, fzf, starship and bash-preexec, loaded before or after them.
+- With ble.sh there are no previews, because ble.sh draws the line itself. A new terminal says so when ble.sh is loaded first, and
+  `bashowl status` always does. Before, it only said "bashowl is on".
 - With `set -k`, no preview came at all, without a reason. It now says "no preview: set -k is on".
 
 ## 0.0

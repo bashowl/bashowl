@@ -845,6 +845,9 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         'dd if=a.log conv=fsync && cp b.log new.txt',
     ],
 }
+KNOWN_LOCKED = {  # These in a folder where notes.txt is read-only. link.txt leads to it, and chain leads to link.txt
+    'cp': ['cp -f a.log link.txt', 'cp --force -d a.log link.txt && cp a.log new.txt', 'cp -rf a.log chain', 'cp -f a.log notes.txt'],
+}
 KNOWN_SHUT = {  # And these in a folder where build is read-only
     'mv': ['mv build/tmp// docs', 'mv build/tmp// build/tmp .'],
     'sed': ['sed -i s/zzz/y/ build/a.log || cp a.log new.txt'],
@@ -1020,7 +1023,7 @@ def one(job):
 
 
 with concurrent.futures.ThreadPoolExecutor(min(8, (os.cpu_count() or 2) * 2)) as pool:
-    jobs = [] if A.made_up else [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_DECLINED, 'declined'), *known(KNOWN_SHUT, 'declined', 'build')]
+    jobs = [] if A.made_up else [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_LOCKED, 'right', 'notes.txt'), *known(KNOWN_DECLINED, 'declined'), *known(KNOWN_SHUT, 'declined', 'build')]
     done = list(pool.map(one, jobs + [prepare(t) for t in range(A.count)]))
 per = collections.defaultdict(collections.Counter)
 for k, result, *_ in done:

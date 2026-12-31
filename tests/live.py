@@ -14,6 +14,16 @@ import images
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
 OWN = {}
+# The tools people often have in their bash, and how they are loaded. They are only in the images from tests/Dockerfile.beside.
+TOOLS = {
+    'bash-completion': '. /usr/share/bash-completion/bash_completion;',
+    'fzf': 'for f in /usr/share/{doc/fzf/examples,fzf/shell}/{key-bindings,completion}.bash /{usr/share/bash-completion/completions,etc/bash_completion.d}/fzf; '
+    'do [ -r $f ] && . $f; done; unset f; FZF_CTRL_T_COMMAND="ls -d *" FZF_ALT_C_COMMAND="ls -d */";',
+    'starship': 'eval "$(starship init bash)";',
+    'bash-preexec': '. /opt/tools/bash-preexec.sh; preexec() { echo "$1" >> ~/ran.$$; }; precmd() { echo "- $?" >> ~/ran.$$; };',
+}
+TOOLS['all four'] = ' '.join(TOOLS.values())
+TOOLS['ble.sh'] = '. /usr/local/share/blesh/ble.sh;'
 ONE_NAME = 'bashowl() { :; };'  # gives a plain shell the one command that the plugin adds, so that Tab must offer the same
 
 
@@ -32,6 +42,12 @@ def contain():
     images.build(tool, image)
     keep = ['--userns=keep-id'] if tool.endswith('podman') else []
     see = [x for d in (SRC, here) for x in ('-v', f'{d}:/opt/bashowl/{os.path.basename(d)}:ro,z')]
+    if '--beside' in sys.argv or sys.argv[0].endswith('beside.py'):  # the same image, plus the tools in TOOLS
+        more, base = image.replace('bashowl-test:', 'bashowl-beside:'), f'--build-arg=IMAGE={image}'
+        build = [tool, 'build', '-q', '--network=host', base, '-t', more, '-f', here + '/Dockerfile.beside', here]
+        if more == image or subprocess.run(build, stdout=subprocess.DEVNULL).returncode:
+            sys.exit(f'Could not add the other tools to {image}. It must be a bashowl-test image, and this needs to reach github.com.')
+        image = more
     run = [tool, 'run', '--rm', '--init', '--network', 'none', '--user', f'{user}:{group}', *keep, *see, image]
     test = ['python3', '-B', '/opt/bashowl/tests/' + os.path.basename(sys.argv[0]), *sys.argv[1:at], *sys.argv[at + 2 :]]
     sys.exit(subprocess.run(run + test).returncode)
@@ -55,6 +71,14 @@ def own(deb=''):
     return OWN[deb]
 
 
+class Screen(pyte.Screen):
+    def set_margins(s, top=None, bottom=None):
+        if top or bottom:
+            super().set_margins(top, bottom)
+        else:  # "scroll the whole window again", which pyte 0.8.0 ignores
+            s.margins = None
+
+
 class T:
     """A terminal with bash in it. type() presses keys, text() reads the screen."""
 
@@ -71,7 +95,8 @@ class T:
         rcsplit=False,
         ps1=r'\[\e[92m\]\W\[\e[0m\] $ ',
     ):
-        s.screen = pyte.Screen(cols, rows)
+        s.screen = Screen(cols, rows)
+        s.screen.write_process_input = s.send  # a program such as fzf asks the terminal where the cursor is
         s.stream = pyte.ByteStream(s.screen)
         lib = '/opt/owl' if deb else SRC
         home = own(deb) + '/home'
@@ -95,6 +120,7 @@ class T:
                 HOME=home,
                 LANG='C.UTF-8',
                 V='notes.txt',
+                USER='tester',
             )
             if deb:
                 os.chroot(deb)
@@ -103,6 +129,9 @@ class T:
         s.fd = fd
         s.pid = pid
         s.pump(0.7)
+
+    def read(s):
+        s.stream.feed(os.read(s.fd, 65536))
 
     def pump(s, t):
         end = time.time() + t
@@ -113,7 +142,7 @@ class T:
             r, _, _ = select.select([s.fd], [], [], left)
             if r:
                 try:
-                    s.stream.feed(os.read(s.fd, 65536))
+                    s.read()
                 except OSError:
                     return
 
@@ -138,7 +167,7 @@ class T:
                 return (time.perf_counter() - t) * 1000
             r, _, _ = select.select([s.fd], [], [], 0.002)
             if r:
-                s.stream.feed(os.read(s.fd, 65536))
+                s.read()
         return None
 
     def clear(s):
@@ -155,6 +184,22 @@ class T:
             os.close(s.fd)
         except OSError:
             pass
+
+
+def compare(a, b, rows=40):
+    """Are the line and the cursor the same in both? Also returns the rows below them in b.
+
+    When plain bash fills the whole window, a preview of up to seven rows has scrolled b that much further."""
+    L = a.lines()
+    while L and not L[-1]:
+        L.pop()
+    n = max(len(L), a.screen.cursor.y + 1)
+    L, M = a.lines()[:n], b.lines()
+    p, q = a.screen.cursor, b.screen.cursor
+    for up in range(8 if n == rows else 1):
+        if M[: n - up] == L[up:] and (p.x, p.y - up) == (q.x, q.y):
+            return True, [x for x in M[n - up :] if x], n
+    return False, [], n
 
 
 def install(deb):

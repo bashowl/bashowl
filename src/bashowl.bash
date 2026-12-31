@@ -14,6 +14,7 @@ if [[ $- == *i* && -n $BASH_VERSION && ${BASH_VERSINFO[0]} -ge 5 && ${TERM:-dumb
       fi
     done
     [[ $_owl_loaded ]] || echo "bashowl stays off: this version of bash cannot load it" >&2
+    [[ ! $_owl_loaded || ! ${BLE_VERSION-} ]] || echo "bashowl shows nothing while ble.sh draws the line" >&2
   fi
   unset _owl_home _owl_so _owl_loaded
 fi

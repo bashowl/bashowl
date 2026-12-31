@@ -455,7 +455,7 @@ _owl_only() {
 
 _owl_fails() { note+=("$1"); last=fail; }                              # the command would end with an error
 _owl_missing() { # a name that is not there: is it a pattern that matched nothing?
-  if [[ $1 == *[*?[]* ]]; then _owl_fails "nothing matches $1"; else _owl_fails "$1 does not exist"; fi
+  if [[ ! $1 ]]; then _owl_fails "an empty name does not exist"; elif [[ $1 == *[*?[]* ]]; then _owl_fails "nothing matches $1"; else _owl_fails "$1 does not exist"; fi
 }
 _owl_empty() { [[ -z $(find "$1" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null) ]]; }
 
@@ -501,7 +501,13 @@ _owl_rm() {
     esac
   done
   for p in "${args[@]}"; do
-    if [[ $p =~ ^/+$ ]]; then warn+=("this is your entire system"); continue; fi
+    if [[ $p =~ ^/+$ ]]; then
+      warn+=("this is your entire system")
+      if [[ ! $rec ]]; then _owl_fails "$p is a folder, so rm skips it without -r"
+      elif [[ "${flags[*]}" =~ .*(--no-preserve-root|--preserve-root) && ${BASH_REMATCH[1]} == --no* ]]; then todo+=("$p")
+      else _owl_fails "rm refuses to delete $p itself"; fi
+      continue
+    fi
     case ${p%/} in . | .. | */. | */..) _owl_fails "rm refuses to delete $p"; continue ;; esac
     if [[ $p == */ && -L ${p%/} ]]; then _owl_fails "${p%/} is a link, so rm refuses it with a slash at the end"
     elif [[ -d $p && ! -L $p ]]; then
@@ -517,14 +523,15 @@ _owl_rm() {
   [[ $rec ]] || flat=1; _owl_under "${todo[@]}"; flat=
   if (( ${#todo[@]} > 1 )); then
     _owl_once "${todo[@]}" || return
-    local -A all=(); (( ${#reply[@]} < ${#todo[@]} )) && lap=1; for p in "${keys[@]}"; do all[$p]=1; done
+    local -A all=(); (( ${#reply[@]} < ${#todo[@]} )) && lap=1; for p in "${keys[@]}"; do all[${p:-/}]=1; done; [[ ${all[/]} ]] && lap=1
     at=0; gone=() here=$(builtin pwd -P); for p in "${keys[@]}"; do      # deleted already, so rm reports an error
       l=${todo[at++]}; if [[ $odd ]]; then
         s=$here; while [[ $l == ../* ]]; do l=${l#../} s=${s%/*}; done; l=${l#./}; l=${l%"${l##*[!/]}"}; [[ $l == /* ]] || l=$s/$l
         [[ $l == "$p" ]] || { why="${todo[at-1]} goes through a link or .., and what comes before it may be gone by then"; return; }
       fi
       [[ -d ${todo[at-1]} || -L ${todo[at-1]} ]] && odd=1
-      l=$p; while [[ $p ]]; do
+      [[ ${gone[/]} && ! $force ]] && last=fail
+      l=${p:-/}; while [[ $p ]]; do
         [[ ${gone[$p]} && ! $force ]] && last=fail; [[ $rec ]] || break
         p=${p%/*}; [[ $p && ${all[$p]} ]] && lap=1
       done; gone[$l]=1
@@ -965,6 +972,7 @@ _owl_command() { # separator words... : one command from the line
   if [[ $1 == @(for|while|until|if|then|else|elif|fi|do|done|case|esac|select|function|'{'|'}'|'[[') ]]; then why="loops and conditions are not covered yet"; return; fi
   if (( $# )); then _owl_expand "$1" || return; cmd=${reply[0]##*/}; shift; fi
   if [[ $frozen ]] && [[ "|$known|" == *"|${cmd:-?}|"* || ${#trunc[@]} -gt 0 || ${#add[@]} -gt 0 ]]; then why=$frozen; return; fi
+  [[ "${words[*]}" =~ \$\{[^}]*=|\$(\(\(|\[).*(=|\+\+|--) || $cmd == printf && "$*" == *-v* ]] && frozen="an earlier part of this line sets a variable first"
   last=unknown
   if [[ $cmd ]] && { [[ $mine == *" $cmd "* ]] || declare -F -- "$cmd" >/dev/null; }; then
     [[ "|$known|" == *"|$cmd|"* ]] && { why="$cmd is a function of your own here"; return; }
@@ -972,7 +980,8 @@ _owl_command() { # separator words... : one command from the line
   else
     case $cmd in
       cd)
-        if (( $# )); then _owl_expand "$1" || return; else reply=("$HOME"); fi
+        _owl_words "$@" || return; reply=("${flags[@]}" "${args[@]}")
+        (( ${#reply[@]} )) || reply=("$HOME")                              # also for cd $x, when x is empty
         if [[ $sep == @('|'|'&'|'|&') ]]; then :
         elif builtin cd -- "${reply[0]}" &>/dev/null; then last=ok
         elif [[ -d ${reply[0]} ]]; then _owl_fails "you may not open ${reply[0]}"
@@ -1086,7 +1095,7 @@ _owl_print() {
     for w in "${note[@]}"; do printf 'note\t%s\n' "$w"; done; for w in "${warn[@]}"; do printf 'warn\t%s\n' "$w"; done; return
   fi
   [[ $why == quiet ]] && return
-  [[ $why ]] && { _owl_say d "no preview: $why"; return; }
+  [[ $why ]] && { (( ${#empty[@]} )) && _owl_say r "${empty[0]} is empty here"; _owl_say d "no preview: $why"; return; }
   for w in "${warn[@]}"; do _owl_say r "$w"; done
   _owl_line r deletes "${del[@]}"
   if (( ${#moved[@]} == 2 )); then _owl_say p "moves ${moved[0]} to ${moved[1]}"

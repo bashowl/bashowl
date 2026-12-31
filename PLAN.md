@@ -38,7 +38,7 @@ This box is never ticked for good. It comes back with each version.
 - [ ] It works next to bash-completion, fzf, starship and bash-preexec, loaded before or after them. With ble.sh it either works or
   stays out of the way.
   Check: a test for each, in both orders.
-- [ ] The warning "$x is empty here" works with `rm`.
+- [x] The warning "$x is empty here" works with `rm`.
   Check: a test with `rm -rf $x/`, inside a container.
 - [ ] `rm` says when it will ask about a read-only file.
   Check: a test compares it with what rm really asks, in a terminal.

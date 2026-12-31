@@ -20,6 +20,15 @@ New "no preview" answers, where the answer isn't clear:
 - `chmod -h`, which Debian testing has. The preview took `-h` for the permissions to set.
 - `rm` with several names, when one goes through a link or `..` after a folder that is deleted first.
 
+When a variable is empty:
+
+- As an ordinary user, `rm -rf $x/*` said only "no preview: you may not change what is in /". It now says "$x is empty here" too, as
+  every "no preview" does.
+- `rm -rf /` said "this is your entire system", but not that rm refuses it. So in `rm -rf / && rm a.log` the preview showed a.log as deleted.
+  With `--no-preserve-root`, which rm obeys, it now shows what would go.
+- `cd $x && rm -rf *` goes to your home folder when x is empty. The preview showed the files of the folder you were in.
+- `: ${x:=build}; rm -rf $x/` and `printf -v x build; rm -rf $x/` said that x is empty. They now get "no preview".
+
 ## 0.0
 
 The first version people can try. It is a prototype for bash.

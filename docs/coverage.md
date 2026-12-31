@@ -23,6 +23,7 @@ So no command that changes something is fully supported yet.
 
 - `mv src link/inc docs`, where `link` is a link to `src`: the preview shows both as moved. The second is gone by then, so mv reports an
   error. The same goes for `src/../docs` and `src//`: the overlap is seen only when both names are written the same way.
+- `rm a.log < nofile`, and the same with other commands: the preview shows the command's work. bash can't open `nofile`, so nothing runs.
 
 When you find another, write it here, or better, fix it and add a line to `KNOWN` in tests/truth.py, so that every run tries it.
 
@@ -592,7 +593,7 @@ something. All of them show nothing today.
 | `return` | bash (built in) | 4 | yes |  |
 | `rev` | util-linux | 4 | yes |  |
 | `rgrep` | grep | 4 | yes |  |
-| `rm` | coreutils | 1 | partly | read-only files: it doesn't say that rm will ask |
+| `rm` | coreutils | 1 | partly | -r on a folder you may not read is declined, and so are shortened long options |
 | `rmail` | exim4-daemon-light * | 5 | no |  |
 | `rmdir` | coreutils | 1 | no |  |
 | `rmmod` | kmod | 3 | no |  |

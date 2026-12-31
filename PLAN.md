@@ -40,7 +40,7 @@ This box is never ticked for good. It comes back with each version.
   Check: a test for each, in both orders.
 - [x] The warning "$x is empty here" works with `rm`.
   Check: a test with `rm -rf $x/`, inside a container.
-- [ ] `rm` says when it will ask about a read-only file.
+- [x] `rm` says when it will ask about a read-only file.
   Check: a test compares it with what rm really asks, in a terminal.
 - [ ] GitHub runs all of this for every pull request, and the README shows the numbers for each system. Today it only compares
   previews that don't delete anything.

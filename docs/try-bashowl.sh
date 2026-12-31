@@ -495,7 +495,7 @@ _owl_rm() {
   _owl_has '[rR]' recursive && rec=1
   for p in "${flags[@]}"; do                                             # the last of -f, -i and -I decides
     case $p in
-      --interactive | --interactive=always) ask=all force= ;; --interactive=once) ask=once force= ;; --interactive=never) ask= ;;
+      --interactive | --interactive=always) ask=all force= ;; --interactive=once) ask=once force= ;; --interactive=never) ask=never ;;
       --interactive=*) why="$p is not covered yet"; return ;; --force) ask= force=1 ;; --*) ;;
       *) p=${p//[!fiI]/}; case ${p: -1} in f) ask= force=1 ;; i) ask=all force= ;; I) ask=once force= ;; esac ;;
     esac
@@ -540,8 +540,11 @@ _owl_rm() {
   fi
   del+=("${found[@]}")
   (( ${#sys[@]} )) && warn+=("includes top-level system folders: ${sys[*]:0:6}")
-  if [[ $ask == once ]]; then [[ $rec || ${#args[@]} -gt 3 ]] && (( ${#args[@]} )) && note+=("it will ask once before deleting")
-  elif [[ $ask ]] && (( ${#todo[@]} )); then note+=("it will ask before deleting"); fi
+  p=                                                                     # questions come first: only three notes fit on screen
+  if [[ $ask == once ]]; then [[ $rec || ${#args[@]} -gt 3 ]] && (( ${#args[@]} )) && p="it will ask once before deleting" asks=1
+  elif [[ $ask == all ]] && (( ${#todo[@]} )); then p="it will ask before deleting"; fi
+  [[ $p ]] && note=("${note[@]:0:n[6]}" "$p" "${note[@]:n[6]}")
+  [[ $force || $ask == @(all|never) ]] || asks=${asks:-0}                   # then it still asks about read-only files
 }
 _owl_empties() { # folder : is it empty once the names in todo are gone? rm works through its names in order
   local q d same=()
@@ -945,7 +948,7 @@ _owl_tee() { # something | tee [-a] file...
 # An ordinary user may not change everything. When a command would hit such a file, say so: how far it gets is hard to tell.
 # Gets the command and how long each list was before it, so that it only looks at what this command added.
 _owl_allowed() {
-  local cmd=$1 p d i in=("${del[@]:$2}" "${make[@]:$4}" "${moved[@]:$6}") self=(); local -A seen=()
+  local cmd=$1 p d i in=("${del[@]:$2}" "${make[@]:$4}" "${moved[@]:$6}") self=() ro=(); local -A seen=()
   case $cmd in
     mv | tar | sed | git) in+=("${over[@]:$3}" "${chg[@]:$5}") ;;        # these replace a file, so the folder decides
     chmod) for p in "${chg[@]:$5}"; do [[ -O $p ]] || { why="$p belongs to someone else"; return; }; done ;;
@@ -969,6 +972,22 @@ _owl_allowed() {
     done
   fi
   if [[ $cmd == mv ]] && ! _owl_has f force; then for p in "${over[@]:$3}"; do [[ -w $p ]] || { note+=("$p is read-only, so mv will ask first"); break; }; done; fi
+  if [[ $cmd == rm ]]; then
+    for p in "${del[@]:$2}"; do
+      [[ ${kind[$p]} == l ]] && continue
+      [[ ${kind[$p]} == d && ! -r $p ]] && { why="you may not look inside ${p#./}"; return; }
+      [[ -w $p ]] || ro+=("${p#./}")
+    done
+    [[ $asks ]] && (( ${#ro[@]} || more )) || return 0
+    if [[ $stdin ]]; then                                                # rm asks only when its input is a terminal
+      _owl_expand "$stdin" || return; [[ ${reply[0]} == /dev/@(tty*|pts/*|stdin|console) ]] || return 0
+    fi
+    i=$(( ${#ro[@]} - 1 )); d="${ro[0]} is read-only, so rm will ask about it"
+    if (( i < 0 )); then d="rm will also ask about read-only files, if there are any among the rest"
+    elif (( more )); then d="${ro[0]} and maybe others are read-only, so rm will ask about each"
+    elif (( i )); then d="${ro[0]} and $i more are read-only, so rm will ask about each"; fi
+    note=("${note[@]:0:$8+asks}" "$d" "${note[@]:$8+asks}")
+  fi
 }
 
 # ---- 3. Walking the line --------------------------------------------------------------------------------
@@ -976,16 +995,20 @@ _owl_allowed() {
 _owl_count() { count=$(( ${#del[@]} + ${#over[@]} + ${#make[@]} + ${#chg[@]} + ${#moved[@]} + ${#warn[@]} )); }
 
 _owl_command() { # separator words... : one command from the line
-  local sep=$1 cmd= neg= dead= before count n words=() trunc=() add=() w i known=${BASHOWL_COMMANDS// /|}; shift
+  local sep=$1 cmd= neg= dead= before count n words=() trunc=() add=() w i known=${BASHOWL_COMMANDS// /|} asks= stdin=; shift
   (( $# )) || return
   _owl_count; before=$count; n=(${#del[@]} ${#over[@]} ${#make[@]} ${#chg[@]} ${#moved[@]} ${#warn[@]} ${#note[@]})
+  [[ $prev == @('|'|'|&') ]] && stdin=/dev/null                           # where its input comes from, if not from the terminal
   while (( $# )); do
     case $1 in
       '>' | '>|' | [0-9]'>' | [0-9]'>|') trunc+=("$1" "$2"); shift ;;
       '&>') if [[ $2 == '>' ]]; then add+=("$3"); shift; else trunc+=("$1" "$2"); fi; shift ;;
       '>&') [[ $2 == [0-9-]* ]] || trunc+=("$1" "$2"); shift ;;
       '>>' | [0-9]'>>') add+=("$2"); shift ;;
-      '<' | '<<<' | [0-9]'<') shift ;;
+      '<' | '0<') stdin=$2; shift ;;
+      '<<<') stdin=/dev/null; shift ;;
+      [1-9]'<') shift ;;
+      [0-9]'<&'*) why="$1 is not covered yet"; return ;;
       '<<' | '<<-' | '<>') why=quiet; return ;;
       [0-9]'>&'[0-9-]*) ;;
       '(' | ')') why="brackets are not covered yet"; return ;;
@@ -998,7 +1021,7 @@ _owl_command() { # separator words... : one command from the line
     if [[ $1 == @(sudo|doas|env) ]]; then
       [[ $2 == -* ]] && { why="$1 $2 is not covered yet"; return; }
       [[ $1 != env ]] && root=1 sudo=1; shift
-    elif [[ $1 == @(command|builtin|nohup|time|!) ]]; then [[ $1 == '!' ]] && neg=1; shift
+    elif [[ $1 == @(command|builtin|nohup|time|!) ]]; then [[ $1 == '!' ]] && neg=1; [[ $1 == nohup ]] && stdin=/dev/null; shift
     elif [[ $1 =~ ^[A-Za-z_][A-Za-z0-9_]*\+?= ]]; then
       (( $# == 1 )) && [[ $sep != '|' ]] && frozen="an earlier part of this line sets a variable first"; shift
     else break; fi
@@ -1078,6 +1101,7 @@ _owl_main() {
           _owl_count; i0=$count; _owl_command "$w" "${seg[@]}"; _owl_count
           [[ $prev == '||' && $last_before == unknown && $count -gt $i0 ]] && note+=("only if the part before || fails")
         fi
+        [[ $prev$w == '|&' ]] && (( ! ${#seg[@]} )) && w='|'                 # |& arrives in two pieces
         last_before=$last prev=$w seg=() root=; [[ $why ]] && break ;;
       *) seg+=("$w") ;;
     esac

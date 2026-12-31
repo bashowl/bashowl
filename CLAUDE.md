@@ -14,6 +14,7 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - Typing in a real terminal: `python3 tests/live.py`, `python3 tests/setups.py`, `python3 tests/mirror.py 900 1` (need pyte: `sudo apt install python3-pyte`)
 - The same three inside Debian containers: `make -j9 -O check-typing` (needs podman or docker, but not pyte)
 - Empty variables and `rm`, in containers: `python3 tests/empty.py` (needs pyte, and podman or docker)
+- What `rm` asks about read-only files, in containers: `python3 tests/asks.py` (the same needs)
 - The page's demo against the real tool: `node tests/demo.mjs`
 - One preview as text: `make && bash --norc -c 'enable -f src/bashowl.so bashowl; . src/engine.bash; bashowl explain "mv a b"'`
 - The one-file version: `make try` writes docs/try-bashowl.sh. Rebuild it after every change in src/.

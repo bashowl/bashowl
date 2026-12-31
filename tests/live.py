@@ -9,7 +9,7 @@ With --image the whole test runs in the container, as an ordinary user and witho
 can't change them. tests/images.py has the names of the images we build ourselves, such as bashowl-test:ubuntu-24.04.
 """
 
-import os, pty, select, time, sys, fcntl, termios, struct, hashlib, subprocess, shutil, tempfile, statistics as st
+import os, pty, select, signal, time, sys, fcntl, termios, struct, hashlib, subprocess, shutil, tempfile, statistics as st
 import images
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
@@ -113,6 +113,7 @@ class T:
         pid, fd = pty.fork()
         if pid == 0:
             fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+            signal.pthread_sigmask(signal.SIG_SETMASK, [])  # podman --init blocks Ctrl-Z for everything it starts, and a real terminal doesn't
             os.environ.clear()
             os.environ.update(
                 PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',

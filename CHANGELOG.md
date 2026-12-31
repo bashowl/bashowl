@@ -17,6 +17,18 @@ Wrong previews that are fixed:
 - `cp` without `-r` skips a link to a folder. The preview showed the link as copied.
 - `cp -r` and `mv` of a folder onto a link are refused. The preview showed files behind the link as changed.
 - `mv build// src` and `cp -r -- -dir new`: slashes at the end and a dash in front gave a wrong target.
+- `mv` and `cp` obey the last of `-i` and `-n`, and for `mv` also `-f`. In `mv -n -f a.log b.log` the preview said b.log stays. They say "it will
+  ask before overwriting" only when there is something to overwrite.
+- `mv src link/inc docs`, where `link` is a link to `src`, showed both as moved. The second is gone by then. It now gets "no preview".
+- `rm a.log < nofile` showed a.log as deleted, but bash can't open nofile, so nothing runs. The same goes for every command with `<`.
+- `echo hi > b.log > nodir/x` empties b.log before it fails. The preview showed nothing.
+- `chmod a.log 600` is an error, because the mode comes first. The preview showed a.log as changed.
+- `sed -i s/a/b/ a.log -E` and `sed -i a.log -e 1d`: options after the names were read wrongly, and the preview showed nothing.
+- `tar -C docs -xf t.tar -C img` unpacks into docs/img, because each `-C` starts from the one before it.
+- `git checkout` and `git restore` with a name git doesn't know, and `git reset --hard -- HEAD`, change nothing. The preview showed changes.
+- `dd` into a link shows the file the link points to, and `dd` from a folder is an error.
+- `sed 1d nofile || rm a.log` showed nothing. It now shows the deletion, with "only if the part before || fails".
+- `mv` with 1,000 names took 2.4 seconds. It now takes 0.1.
 - `rm`, `chmod` and `tee` count a file once, also when it comes up twice as `a.log ./a.log`.
 
 When rm asks:
@@ -31,6 +43,9 @@ New "no preview" answers, where the answer isn't clear:
 - `rm -r` with a folder you may not look inside. The preview showed it as deleted, but rm mostly fails there.
 - `0<&-` and the like. The preview took them for file names.
 - `sed -i` with the same file twice, or with a file that is also the backup of another.
+- `sed -i` with several files and a script with `q`, which ends sed for the files after it.
+- `>` onto a file that the command itself works on, as in `mv b.log new > b.log`.
+- `tar` with two jobs at once, such as `-t` and `-x`.
 - `find -delete` with `-quit`, `-links`, `-L`, folders inside each other, or some mixes with `-empty`, `-xtype` or `-writable`.
 - `mv` or `cp -r` with two different folders of the same name, or `cp -r` with a name inside a folder that an earlier one changes.
 - What comes after `&&` or `||` when `mv -n` or `cp -n` leaves a file alone: some versions, such as mv on Ubuntu 24.04, call that an error.

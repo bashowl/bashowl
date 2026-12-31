@@ -21,9 +21,8 @@ So no command that changes something is fully supported yet.
 
 ## Known wrong previews
 
-- `mv notes.txt link.txt`, where `link.txt` is a link to `notes.txt`: the preview says they are the same file, as if nothing happens.
-  mv replaces the link with the file.
-- `cp -r docs/* docs src/`, when `docs` has a folder in it: the preview shows the copy of that folder twice. cp refuses the second one.
+- `mv src link/inc docs`, where `link` is a link to `src`: the preview shows both as moved. The second is gone by then, so mv reports an
+  error. The same goes for `src/../docs` and `src//`: the overlap is seen only when both names are written the same way.
 - `rm a.log < nofile`, and the same with other commands: the preview shows the command's work. bash can't open `nofile`, so nothing runs.
 
 When you find another, write it here, or better, fix it and add a line to `KNOWN` in tests/truth.py, so that every run tries it.

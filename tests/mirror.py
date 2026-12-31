@@ -1,6 +1,7 @@
 """A plain bash and one with the plugin get the same random keys. The line and the cursor must match after every key.
 
 python3 tests/mirror.py KEYS SEED
+python3 tests/mirror.py KEYS SEED --image bashowl-test:13    inside a throwaway Debian (podman or docker)
 sudo python3 tests/mirror.py KEYS SEED FOLDER    inside an unpacked Debian system, with chroot
 """
 
@@ -14,7 +15,7 @@ R = random.Random(int(sys.argv[2]))
 deb = sys.argv[3] if len(sys.argv) > 3 else ''
 D = live.setup(deb)
 C = D[len(deb) :]
-name = os.path.basename(deb) or 'ubuntu'
+name = live.system(deb)
 keys = {
     'Home': '\x01',
     'End': '\x05',
@@ -130,3 +131,4 @@ while steps < N:
     if bad > 5:
         break
 print(name, '|', steps, 'random keys, previews on screen after', shown, 'of them, differences from plain bash:', bad)
+sys.exit(bool(bad))

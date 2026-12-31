@@ -69,10 +69,13 @@ If your command deletes files or needs root, its test runs only inside a contain
 python3 tests/truth.py 1000 --image bashowl-test:13 --removals
 ```
 
-The first run makes that image from `tests/Dockerfile`: Debian 13 with git and sudo. It downloads them from Debian, so it takes a minute or
-two. `bashowl-test:12` and `bashowl-test:testing` work the same way. The tests need `git` on your computer too.
+The first run makes that image from `tests/Dockerfile`: Debian 13 with git, sudo and what the typing tests need. It downloads them
+from Debian, so it takes a minute or two. `bashowl-test:12` and `bashowl-test:testing` work the same way. The tests need `git` on your computer too.
 
 The container has no network and sees nothing of your computer except one new folder.
+
+If you change how rows are drawn or when they appear, type into a real terminal too: `make -j9 -O check-typing` does that in all three
+systems, in about three minutes.
 
 Version 0.2 gives each command its own file, and these steps change then.
 

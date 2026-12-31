@@ -12,6 +12,7 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - Quick check, about 15 seconds: `make check`
 - All checks in Debian containers, with commands that delete files: `make check-debian` (needs podman or docker)
 - Typing in a real terminal: `python3 tests/live.py`, `python3 tests/setups.py`, `python3 tests/mirror.py 900 1` (need pyte: `sudo apt install python3-pyte`)
+- The same three inside Debian containers: `make -j9 -O check-typing` (needs podman or docker, but not pyte)
 - Empty variables and `rm`, in containers: `python3 tests/empty.py` (needs pyte, and podman or docker)
 - The page's demo against the real tool: `node tests/demo.mjs`
 - One preview as text: `make && bash --norc -c 'enable -f src/bashowl.so bashowl; . src/engine.bash; bashowl explain "mv a b"'`
@@ -34,7 +35,7 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - The test images need deb.debian.org, which the network settings must allow. If they do, first run
   `sh tools/cloud-debian.sh debian:12 debian:13 debian:testing`, so that apt in a build gets through the session's proxy.
 - If they don't, use images from Docker Hub that have git but no sudo: `buildpack-deps:bookworm-scm`, `trixie-scm` and `forky-scm` (testing).
-- Everything starts as root. `tests/truth.py` steps down to an ordinary user by itself.
+- Everything starts as root. `tests/truth.py`, and the typing tests with `--image`, step down to an ordinary user by themselves.
 
 ## Rules
 

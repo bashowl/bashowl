@@ -51,7 +51,8 @@ This is the best way to start. Every command is one small function in `src/engin
 
 2. **Add its name** to the list `BASHOWL_COMMANDS` at the top of the file.
 
-3. **Teach the test** to make up such commands: add one line to `cmd()` in `tests/truth.py`. Include the odd cases: files that
+3. **Teach the test** to make up such commands: add a part to `one_cmd()` in `tests/truth.py`. `options()` picks options, `names()` picks files,
+   often the same one twice or a folder with what is in it, and `mix()` puts them in any order. Include the odd cases: files that
    aren't there, folders, names with spaces, variables, wildcards. When you fix a wrong preview, add its command to `KNOWN` there. If your command can write the same text a file already has,
    add its name next to `'tee'` further down too.
 

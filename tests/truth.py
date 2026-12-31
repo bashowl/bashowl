@@ -21,6 +21,7 @@ ap.add_argument('count', type=int)
 ap.add_argument('--seed', type=int, default=random.randrange(10**6))
 ap.add_argument('--image', default='')
 ap.add_argument('--removals', action='store_true')
+ap.add_argument('--made-up', action='store_true', help='only random commands, without the fixed list of old mistakes')
 ap.add_argument('--show', type=int, default=12, help='how many misses to print')
 A = ap.parse_args()
 R = random.Random(A.seed)
@@ -164,8 +165,17 @@ def tree(d, full=False):  # full: every file is there and nothing is locked, for
         (
             LOCKED.append((q, m)) if R.random() < 0.25 and os.path.exists(q) else None
         )  # some things are read-only, as in real life
-    if R.random() < 0.3 and os.path.exists(d + '/notes.txt'):
-        os.symlink('notes.txt', d + '/link.txt')
+    for name, to in (('link.txt', 'notes.txt'), ('link', 'src'), ('chain', 'link.txt')):
+        if R.random() < 0.4 and os.path.lexists(f'{d}/{to}'):
+            os.symlink(to, f'{d}/{name}')
+    if R.random() < 0.3 and os.path.exists(d + '/b.log'):
+        os.link(d + '/b.log', d + '/hard.log')
+    if R.random() < 0.3:  # the names from outside again, as other files, folders and links
+        os.makedirs(d + '/other/docs')
+        for p in ('docs/new.txt', 'a.log', R.choice(['build', 'notes.txt'])):
+            with open(f'{d}/other/{p}', 'w') as f:
+                f.write(f'other {p}\n')
+        os.symlink('../src', d + '/other/src')
 
 
 def snap(d):
@@ -239,88 +249,156 @@ gl = lambda: R.choice(
         '"*.log"',
     ]
 )
+FOLDERS = ['src', 'build', 'docs', 'src/inc', 'build/tmp', 'docs/img', 'empty', 'link', 'other']
 any_ = lambda: R.choice([fl, fl, dr, gl, gl])()
-J = lambda k: ' '.join(any_() for _ in range(R.choice(k)))
 new = lambda *a: [lambda x=x: x for x in a]
 
 
+def spell(p):  # another way to write the same name
+    if p[0] in '-"$*~':
+        return p
+    ways = [p, './' + p, 'src/../' + p, './/' + p, '~+/' + p, p.replace('/', '//')]
+    if p in FOLDERS:
+        ways += [p + '/', p + '//', p + '/.']
+    if p.startswith('src/'):
+        ways += ['link/' + p[4:]] * 3
+    return R.choice(ways)
+
+
+def related():  # names that have something to do with each other: the same file twice, or a folder and what is in it
+    d = R.choice(FOLDERS)
+    inside = [p for p in S if p.startswith(d + '/')] or [d + '/a.log', d + '/inc', d + '/x']
+    p = R.choice(F[:5] + S + FOLDERS + ['link.txt', 'chain', 'hard.log'])
+    pair = R.choice(
+        [
+            [spell(p), spell(p)],
+            [spell(d), spell(R.choice(inside))],
+            [spell(d), d + '/*'],
+            [spell(d), os.path.dirname(R.choice(inside))],
+            [spell(R.choice(['a.log', 'docs', 'build', 'src'])), 'other/' + R.choice(['a.log', 'docs', 'build', 'src'])],
+            [spell('a.log'), R.choice(['src/a.log', 'build/a.log', '*.log'])],
+            [spell('notes.txt'), R.choice(['link.txt', 'chain', 'docs/notes.txt', '*.txt'])],
+            [spell('b.log'), 'hard.log'],
+            [spell('src'), 'link'],
+        ]
+    )
+    R.shuffle(pair)
+    return pair
+
+
+def names(k):  # some names, often ones that have to do with each other
+    n = R.choice(k)
+    if R.random() < 0.5:
+        l = related() + [any_() for _ in range(n - 1)]
+        R.shuffle(l)
+        return l
+    return [any_() for _ in range(n)]
+
+
+def options(often, rarely=()):  # some options: repeated, in any order, and sometimes written together
+    l = [R.choice(often if R.random() < 0.95 or not rarely else rarely) for _ in range(R.choice([0, 1, 1, 1, 2, 2, 3]))]
+    short = [o for o in l if re.fullmatch('-[A-Za-z]+', o)]
+    if len(short) > 1 and R.random() < 0.5:
+        l = [o for o in l if o not in short] + ['-' + ''.join(o[1:] for o in short)]
+    return l
+
+
+def mix(opts, words):  # options usually come first, but the tools take them anywhere before a --
+    words = list(words)
+    if R.random() < 0.7:
+        l = opts + words
+    else:
+        l = words
+        for o in opts:
+            l.insert(R.randint(0, len(l)), o)
+    if R.random() < 0.08:
+        l.insert(R.randint(0, len(l)), '--')
+    return ' '.join(l)
+
+
 def cmd():
+    k, c = one_cmd()
+    if k in ('mv', 'cp', 'sed', 'chmod', 'tar', 'dd', 'rm', 'find') and R.random() < 0.25:  # does it end with an error?
+        c += R.choice([' && ', ' || ']) + 'echo hi > after'
+    return k, c
+
+
+def one_cmd():
     k = R.choice(
         ['mv'] * 3
         + ['cp'] * 3
         + ['sed'] * 3
         + ['chmod', 'chmod', 'tar', 'redir', 'redir', 'chain', 'two', 'two', 'dd', 'tee']
         + (['git'] * 2 if GIT else [])
-        + (['rm'] * 5 + ['find'] * 2 + (['clean'] if GIT else []) if A.removals else [])
+        + (['rm'] * 5 + ['find'] * 3 + (['clean'] if GIT else []) if A.removals else [])
     )
     if k == 'mv':
-        return (
-            k,
-            f"mv {R.choice(['','','','-f ','-n ','-v ','-u ','-b '])}{J([1,1,1,2])} {R.choice([fl, dr, dr] + new('new','new.txt','src/new.c','$dir','nodir/x','new/'))()}",
-        )
+        often = ['-f', '-n', '-v', '-i', '--force', '--no-clobber', '--interactive', '--verbose']
+        to = R.choice([fl, dr, dr, dr] + new('new', 'new.txt', 'src/new.c', '$dir', 'nodir/x', 'new/', 'other', 'link', '.', 'link.txt'))()
+        return k, 'mv ' + mix(options(often, ['-u', '-b', '-t docs', '-T', '--backup=numbered', '-S .x']), names([1, 1, 1, 2]) + [to])
     if k == 'cp':
-        return (
-            k,
-            f"cp {R.choice(['','-r ','-r ','-a ','-n ','-rn ','-u ','-p ','--parents '])}{J([1,1,1,2])} {R.choice([fl, dr, dr] + new('new','new.txt','$size','new/'))()}",
-        )
+        often = ['-r', '-r', '-R', '-a', '-n', '-f', '-p', '-v', '-i', '-d', '--recursive', '--archive', '--no-clobber', '--force', '--preserve=mode']
+        to = R.choice([fl, dr, dr, dr] + new('new', 'new.txt', '$size', 'new/', 'other', 'link', '.', 'link.txt'))()
+        rare = ['-u', '-b', '-t docs', '-T', '--parents', '-l', '-s', '-L', '-P', '-H', '-x']
+        return k, 'cp ' + mix(options(often, rare), names([1, 1, 1, 2]) + [to])
     if k == 'sed':
-        return (
-            k,
-            f"sed {R.choice(['-i','-i','-i','-i.bak','-in','-Ei','--in-place','--in-place=.old'])} "
-            + R.choice(
-                [
-                    's/foo/bar/',
-                    's/=/: /g',
-                    '2d',
-                    '/host/d',
-                    '-e s/a/b/ -e 1d',
-                    "'s/[0-9]+/N/'",
-                    's/zzz/y/',
-                    "'$d'",
-                    "'s/a$/b/;s/`x`/y/'",
-                    '"s/host/$p/"',
-                ]
-            )
-            + ' '
-            + R.choice([fl] + new('*.txt', '*.log', 'src/*.c', 'notes.txt draft.txt', '$n $t'))(),
-        )
+        scripts = ['s/foo/bar/', 's/=/: /g', '2d', '/host/d', "'s/[0-9]+/N/'", 's/zzz/y/', "'$d'", "'s/a$/b/;s/`x`/y/'", '"s/host/$p/"', '1!d', '5q', "'s/o/0/gp'"]
+        more = options(['-n', '-E', '-r', '-s', '-u', '--quiet', '--regexp-extended'], ['-z', '-l 5', '--posix', '--debug', '--follow-symlinks'])
+        inplace = R.choice(['-i', '-i', '-i', '-i.bak', '-in', '-Ei', '-ni', '--in-place', '--in-place=.old', '-i.log'])
+        opts = [inplace] + more
+        R.shuffle(opts)
+        files = R.choice(
+            [lambda: names([1, 1, 2])] * 4
+            + [lambda: [fl()], lambda: [fl(), fl()], lambda: ['a.log', 'a.log.bak']]
+            + new(['*.txt'], ['*.log'], ['src/*.c'], ['$n', '$t'])
+        )()
+        if R.random() < 0.12:
+            p = R.choice(['a.log', 'b.log', 'notes.txt', 'src/main.c'])
+            files = [spell(p), spell(p)]
+        if R.random() < 0.3:
+            opts += ['-e ' + R.choice(scripts) for _ in range(R.choice([1, 2]))]
+            return k, 'sed ' + mix(opts, files)
+        return k, 'sed ' + mix(opts, [R.choice(scripts)] + files)
     if k == 'chmod':
-        return k, f"chmod {R.choice(['','-R ','-v '])}{R.choice(['600','755','a+x','g-w','777','-x','go='])} {any_()}"
+        mode = R.choice(['600', '600', '644', 'a-x', '755', 'a+x', 'g-w', '777', '-x', 'go=', '700', '0644', 'u=rwX,go=', 'u-x', 'a-r', '+w', 'g=u', '000', 'u+s'])
+        words = [mode] + names([1, 1, 2])
+        if R.random() < 0.15:  # a folder that closes before its files are reached, or after
+            d = R.choice(['src', 'build', 'docs', 'src/inc'])
+            words = [R.choice(['600', '600', '000', '400', 'a-rwx']), spell(d), spell(R.choice([p for p in S if p.startswith(d + '/')]))]
+            if R.random() < 0.3:
+                words[1:] = words[:0:-1]
+        if R.random() < 0.05:
+            R.shuffle(words)
+        return k, 'chmod ' + mix(options(['-R', '-R', '-v', '-c', '-f', '--recursive', '--verbose', '--quiet'], ['-h', '-H', '-L', '-P', '--reference=a.log']), words)
     if k == 'tar':
-        return k, R.choice(
-            [
-                'tar xf t.tar',
-                'tar -xzf t.tgz',
-                'tar -xf t.tar -C build',
-                'tar xvzf t.tgz -C docs',
-                'tar --extract --file=t.tar',
-                'tar xf t.tar notes.txt',
-                'tar -xft.tar',
-                'tar -C src -xf t.tar',
-                'tar tf t.tar',
-                'tar xkf t.tar',
-            ]
+        f, z = R.choice([('t.tar', ''), ('t.tar', ''), ('t.tgz', 'z')])
+        if R.random() < 0.6:  # as separate words, in any order
+            l = ['-x', R.choice(['-f ' + f, '-f' + f, '--file=' + f, '--file ' + f])]
+            l += options(['-v', '-p', '-C build', '-C docs', '-C src/', '-Csrc', '--directory=docs', '-C empty', '-C link', '--verbose'], ['-k', '-O', '--strip-components=1', '-m', 'notes.txt', '-t'])
+            l += ['-z'] if z and R.random() < 0.5 else []
+            R.shuffle(l)
+            return k, 'tar ' + ' '.join(l)
+        return k, 'tar ' + R.choice(
+            [f'xf {f}', f'-xvf {f}', f'xvf {f} -C docs', f'-x{z}f {f}', f'x{z}vf {f} -C src', f'-C src -xf {f}', f'xf {f} notes.txt', f'-xf{f}', f'tf {f}', f'xkf {f}', f'xfC {f} build', f'xCf build {f}']
         )
     if k == 'redir':
-        return (
-            k,
-            f"{R.choice(['echo hi','ls','cat a.log'])} {R.choice(['>','>','>>','>|','2>','&>','&>>','2>>'])} {R.choice([fl] + new('new.txt','build/out.o','$n','nodir/x','src','/dev/null'))()}{R.choice(['','',' 2>&1'])}",
-        )
+        into = lambda: R.choice([fl] + new('new.txt', 'build/out.o', '$n', 'nodir/x', 'src', '/dev/null', 'link/main.c', './a.log', 'a.log'))()
+        l = [R.choice(['>', '>', '>>', '>|', '2>', '&>', '&>>', '2>>']) + ' ' + into() for _ in range(R.choice([1, 1, 1, 2]))]
+        l += R.choice([[], [], [], ['2>&1'], ['< ' + R.choice(['a.log', 'nofile', 'src', 'b.log', '$f'])]])
+        R.shuffle(l)
+        l.insert(R.choice([0, 0, 0, 0, len(l)]), R.choice(['echo hi', 'ls', 'cat a.log', 'cat', 'cp a.log fresh', 'mv b.log fresh']))
+        return k, ' '.join(l)
     if k == 'git':
+        paths = lambda: ' '.join(names([1, 1, 2]))
         return k, R.choice(
             [
-                'git reset --hard',
-                'git reset --hard HEAD',
-                'git reset --hard HEAD~1',
-                'git checkout -- .',
-                'git checkout -- src',
-                'git restore .',
-                'git restore notes.txt',
-                'git status',
-                'git reset --hard nope',
-                'git restore --staged .',
+                lambda: 'git reset ' + mix(['--hard'] + R.choice([[], [], ['-q']]), R.choice([[], ['HEAD'], ['HEAD~1'], ['nope']])),
+                lambda: R.choice(['git status', 'git restore --staged .', 'git checkout -- .', 'git restore .', 'git checkout .']),
+                lambda: 'git checkout -- ' + paths(),
+                lambda: 'git restore ' + paths(),
+                lambda: 'git restore ' + mix(R.choice([['-W'], ['--worktree'], []]), names([1, 1, 2])),
             ]
-        )
+        )()
     if k == 'chain':
         return k, f"cd {R.choice(['src','build','docs'])} && " + R.choice(
             ['mv *.c ..', 'cp -r inc other', 'mv a.log b.log', 'chmod 600 *.o', 'mv notes.txt img']
@@ -358,60 +436,44 @@ def cmd():
             ]
         )
     if k == 'dd':
-        return k, 'dd ' + R.choice(
-            [
-                'if=a.log of=b.log',
-                'if=a.log of=new.img',
-                'if=a.log of=new.img bs=1',
-                'if=a.log of=nodir/x',
-                'if=nofile of=b.log',
-                'if=a.log of=src',
-                'if=$p of=$f',
-                'if=a.log of=b.log conv=notrunc',
-                'if=a.log of="my file.txt"',
-                'if=a.log of=/dev/null',
-                'if=a.log',
-            ]
-        )
+        l = [R.choice(['if=a.log', 'if=a.log', 'if=$p', 'if=nofile', 'if=src', 'if=link.txt', 'if=notes.txt', 'if="my file.txt"'])]
+        l += ['of=' + R.choice(['b.log', 'new.img', 'nodir/x', 'src', '$f', '"my file.txt"', '/dev/null', 'a.log', './a.log', 'link.txt', 'hard.log'])] * (R.random() < 0.9)
+        l += R.choice([[], [], [], ['bs=1'], ['bs=4k', 'count=1'], ['conv=notrunc'], ['status=none'], ['conv=fsync'], ['count=0'], ['of=other.img']])
+        R.shuffle(l)
+        return k, 'dd ' + ' '.join(l)
     if k == 'tee':
-        return (
-            k,
-            f"{R.choice(['echo hi','ls','cat a.log'])} | tee {R.choice(['','','-a ','--append ','-ai '])}{J([1,1,2])} {R.choice(['','','new.txt','nodir/x','/dev/null','src'])}",
-        )
+        files = names([1, 1, 2]) + R.choice([[], [], ['new.txt'], ['nodir/x'], ['/dev/null'], ['src'], ['new.txt', './new.txt']])
+        return k, f"{R.choice(['echo hi', 'ls', 'cat a.log'])} | tee " + mix(options(['-a', '-a', '-i', '--append'], ['-p', '--output-error=warn']), files)
     if k == 'find':
-        return (
-            k,
-            f"find {R.choice(['.','src','build','src docs','./build','$args'])} "
-            + R.choice(
-                [
-                    "-name '*.log'",
-                    '-type f',
-                    '-type d -empty',
-                    '-size +200c',
-                    "\\( -name '*.c' -o -name '*.h' \\)",
-                    "-name 't*'",
-                    '-maxdepth 1 -type f',
-                    "-not -name '*.c' -type f",
-                ]
-            )
-            + ' -delete',
-        )
+        roots = R.choice([['.'], ['src'], ['build'], ['src', 'docs'], ['./build'], ['$args'], [], ['link'], ['link/'], ['./'], ['other'], ['nofile', 'src'], related()])
+        tests = ["-name '*.log'", "-name '*.txt'", '-type f', '-type f', '-type d', '-type l', '-empty', '-size +200c', "-name '*.[ch]'", "-name 't*'", '-iname SRC']
+        tests += ["-path '*/inc*'", '-name inc', '-writable', '-perm -u+w', '-newer a.log', '-mtime -1', '-samefile b.log', '-print', '-print0', "-printf '%p\\n'", '-links 1', '-true']
+        l = []
+        for _ in range(R.choice([0, 1, 1, 2, 2, 3])):
+            t = R.choice(['', '', '', '! ', '-not ']) + R.choice(tests)
+            if R.random() < 0.15:
+                t = f'\\( {t} -o {R.choice(tests)} \\)'
+            l.append(t)
+        l.insert(R.choice([len(l), len(l), R.randint(0, len(l))]), '-delete')
+        if R.random() < 0.05:
+            l.insert(R.randint(0, len(l)), R.choice(['-prune', '-quit', '-delete']))
+        for i in range(len(l) - 1, 0, -1):
+            if R.random() < 0.15:
+                l.insert(i, R.choice(['-o', '-o', '-a', ',']))
+        for o in options(['-maxdepth 1', '-mindepth 1', '-maxdepth 2', '-depth'], ['-xdev', '-daystart', '-noleaf']) if R.random() < 0.3 else []:
+            l.insert(R.choice([0, 0, R.randint(0, len(l))]), o)
+        return k, ' '.join(['find', *roots, *l])
     if k == 'clean':
-        return k, R.choice(
-            [
-                'git clean -fd',
-                'git clean -f',
-                'git clean -fdx',
-                'git clean -fd src',
-                'git clean -d',
-                'git clean -n',
-                'git clean -fX',
-            ]
-        )
-    return (
-        k,
-        f"rm {R.choice(['','-r ','-rf ','-f ','-R ','-rf -- ','--recursive ','-fr ','-d ','-v '])}{J([1,1,1,2,3])}",
-    )
+        opts = options(['-f', '-f', '-d', '-x', '-X', '-q', '--force', '-ff'], ['-n', '-e x', '-i', '--dry-run'])
+        return k, 'git clean ' + mix(opts + ['-f'] * (R.random() < 0.7), R.choice([[], [], names([1, 1, 2])]))
+    if R.random() < 0.1:  # a folder that is only empty once the names before it are gone
+        d = R.choice(['src/inc', 'build/tmp', 'docs/img', 'empty', 'other/docs'])
+        l = [d + '/*', spell(d)] + [any_()] * (R.random() < 0.3)
+        if R.random() < 0.3:
+            R.shuffle(l)
+        return k, 'rm ' + mix([R.choice(['-d', '-d', '--dir', '-dv', '-fd'])], l)
+    often = ['-r', '-r', '-R', '-f', '-f', '-d', '-v', '-i', '-I', '--recursive', '--force', '--dir', '--interactive=never', '--interactive=once']
+    return k, 'rm ' + mix(options(often, ['--one-file-system', '--verbose', '--preserve-root', '--interactive', '-x', '--rec']), names([1, 1, 1, 2, 3]))
 
 
 # Mistakes we made once, and commands close to them. Every run tries these too, in a folder where all the files are there.
@@ -452,6 +514,21 @@ KNOWN = {
         'mv src link',
         'mv a.log a.log docs || cp b.log new.txt',
         'mv a.log src/a.log docs || cp b.log new.txt',
+        'mv -n -f a.log b.log',
+        'mv -f -n a.log b.log',
+        'mv -fn a.log b.log',
+        'mv -i -n a.log b.log',
+        'mv -n -i a.log b.log',
+        'mv -if a.log b.log',
+        'mv --interactive --force a.log b.log',
+        'mv -i a.log new',
+        'mv a.log || cp b.log new.txt',
+        'mv -i a.log a.log',
+        'mv -i link/ .',
+        'mv -i link .',
+        'mv -i src/inc other/docs docs',
+        'mv -i a.log src/a.log docs',
+        'mv a.log b.log src docs',
     ],
     'cp': [
         'cp -r docs/* docs src/',
@@ -498,8 +575,26 @@ KNOWN = {
         'cp -d link docs && cp a.log new.txt',
         'cp -r link new/ || cp a.log new.txt',
         'cp -r docs . || cp a.log new.txt',
+        'cp -n -f a.log b.log',
+        'cp -i -n a.log b.log',
+        'cp -n -i a.log b.log',
+        'cp -i a.log new',
+        'cp -i src docs',
+        'cp -ri docs other',
+        'cp -i a.log a.log',
+        'cp -i a.log src/a.log docs',
     ],
-    'sed': ['sed -i 1d a.log b.log', 'sed -i.bak 1d a.log b.log', 'sed -i 1d notes.txt link.txt', 'sed -i 1d a.log src b.log'],
+    'sed': [
+        'sed -i 1d a.log b.log',
+        'sed -i.bak 1d a.log b.log',
+        'sed -i 1d notes.txt link.txt',
+        'sed -i 1d a.log src b.log',
+        "sed -i 's/[0-9]+/N/' a.log -E",
+        'sed -i a.log -e 1d',
+        'sed -i 2q a.log',
+        'sed -i s/q/x/ a.log b.log',
+        'sed 1d nofile || cp a.log new.txt',
+    ],
     'chmod': [
         'chmod 600 src src/main.c',
         'chmod 600 src/main.c src',
@@ -510,9 +605,58 @@ KNOWN = {
         'chmod -R 600 src src/inc',
         'chmod 600 a.log a.log ./a.log',
         'chmod -R 755 src src/inc src/main.c',
+        'chmod a.log 600',
+        'chmod a.log -x',
+        'chmod -x -odd a.log',
+        'chmod -R -x || echo hi > after',
+        'chmod src 700 -v a.log',
+        'chmod -- --recursive 600 a.log',
+        'chmod -- -x a.log',
+        'chmod link link/',
+        'chmod -R 700 link/',
+        'chmod 700 link link/',
+        'chmod -v 700 link/. link',
     ],
-    'dd': ['dd if=closed of=new.img', 'dd if=closed of=a.log'],
-    'tee': ['echo hi | tee a.log ./a.log', 'echo hi | tee -a notes.txt link.txt'],
+    'dd': [
+        'dd if=closed of=new.img',
+        'dd if=closed of=a.log',
+        'dd if=src of=a.log || cp b.log new.txt',
+        'dd if=src of=/dev/null || cp b.log new.txt',
+        'dd if=nofile || cp b.log new.txt',
+        'dd if=src of=a.log count=0',
+        'dd of=link.txt if=a.log',
+    ],
+    'tee': [
+        'echo hi | tee a.log ./a.log',
+        'echo hi | tee -a notes.txt link.txt',
+        'echo hi | tee new/. new',
+    ],
+    'tar': [
+        'tar -C docs -xf t.tar -C img',
+        'tar -C docs -xf t.tar -C docs',
+        'tar --directory=other --file=t.tar -C docs --extract',
+    ],
+    'git': [
+        'git reset --hard -- HEAD',
+        'git reset --hard -q HEAD --',
+        'git checkout -- link src',
+        'git checkout -- src nofile',
+        'git restore src docs/notes.txt docs',
+    ],
+    'redir': [
+        'cp a.log new < nofile',
+        'cat a.log > new < nofile',
+        'cat < new > a.log > new',
+        'echo hi > new < ./new',
+        '< nofile cat a.log > new',
+        'cat < closed > b.log',
+        'echo hi > b.log > nodir/x',
+        'echo hi >> new 2> src',
+        'echo hi > new 2> ./new',
+        'echo hi >> b.log 2>> b.log',
+        'echo hi > notes.txt 2> link.txt',
+        'mv b.log new 2>> nodir/x > a.log',
+    ],
 }
 KNOWN_REMOVALS = {
     'find': [
@@ -536,6 +680,7 @@ KNOWN_REMOVALS = {
         'rm -r build; find src -delete',
         'find nofile -delete && cp a.log new.txt',
         "find . -name src -delete && cp a.log new.txt",
+        "find src -name '*.c' -delete < nofile",
     ],
     'rm': [
         'rm -d src/inc/* src/inc',
@@ -561,6 +706,11 @@ KNOWN_REMOVALS = {
         'rm -Ii a.log',
         'rm -iI a.log',
         'rm -f -i nofile || cp a.log new.txt',
+        'rm -v || cp a.log new.txt',
+        'rm -fd nodir/. || cp a.log new.txt',
+        'rm a.log < nofile',
+        'rm a.log > new < src',
+        'rm a.log 2> nodir/x',
     ],
 }
 KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
@@ -571,8 +721,21 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         'sed -i.bak 1d a.log a.log.bak',
         'sed -i.log 1d x x.log',
         'sed -i.bak 1d a.log.bak a.log',
+        'sed -i 2q a.log b.log',
+        "sed -i -e 1d -e '/x/Iq' a.log b.log",
     ],
-    'mv': ['mv docs other/docs build', 'mv src src/a.log docs', 'mv -n a.log b.log && cp a.log new.txt', 'mv -n a.log a.log || cp b.log new.txt'],
+    'mv': [
+        'mv docs other/docs build',
+        'mv src src/a.log docs',
+        'mv -n a.log b.log && cp a.log new.txt',
+        'mv -n a.log a.log || cp b.log new.txt',
+        'mv src link/inc docs',
+        'mv src src//inc docs',
+        'mv src src/../docs/notes.txt build',
+        'mv other/docs/new.txt new.txt .',
+        'mv b.log new > b.log',
+        'mv -i src docs other/docs build',
+    ],
     'cp': [
         'cp -r docs other/docs build',
         'cp -r docs other/docs/new.txt other',
@@ -584,7 +747,13 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         'cp -n a.log b.log && cp a.log new.txt',
     ],
     'chmod': ['chmod g=u src src/main.c', 'chmod -h 600 a.log'],
-    'rm': ['rm -r src src/../a.log', 'rm link link/main.c', 'rm -r src link/inc'],
+    'rm': [
+        'rm -r src src/../a.log',
+        'rm link link/main.c',
+        'rm -r src link/inc',
+        'rm new > new',
+        'rm -r src > src/new',
+    ],
     'find': [
         "find . -name '*.log' -delete -quit",
         'find empty -empty -delete',
@@ -597,7 +766,27 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         "find . -name '*.log' -delete -true -false -o -type f",
         'find src -type f -delete -ls',
         'find src -type f -delete -size +1k && cp a.log new.txt',
+        "find . -name '*.log' -delete > found.log",
     ],
+    'redir': [
+        'echo hi >> b.log > b.log',
+        'cp a.log new >> ./a.log',
+    ],
+    'tar': [
+        'tar -tf t.tar -x',
+        'tar xf t.tar > a.log',
+    ],
+    'git': [
+        'git reset --hard HEAD~1 > src/main.c',
+    ],
+    'dd': [
+        'dd if=a.log of=/dev/null conv=fsync && cp b.log new.txt',
+        'dd if=a.log conv=fsync && cp b.log new.txt',
+    ],
+}
+KNOWN_SHUT = {  # And these in a folder where build is read-only
+    'mv': ['mv build/tmp// docs', 'mv build/tmp// build/tmp .'],
+    'sed': ['sed -i s/zzz/y/ build/a.log || cp a.log new.txt'],
 }
 
 
@@ -647,11 +836,13 @@ def prepare(turn):  # everything random happens here, in order, so that a seed g
     return k, c, D, edits, locked, ''
 
 
-def known(lines, wanted):
-    for k, c in [(k, c) for k in lines for c in lines[k] if A.removals or k not in KNOWN_REMOVALS]:
+def known(lines, wanted, shut=''):
+    for k, c in [(k, c) for k in lines for c in lines[k] if (A.removals or k not in KNOWN_REMOVALS) and (GIT or k != 'git')]:
         D = f'{TOP}/known-{len(os.listdir(TOP))}'
         tree(D, full=True)
-        yield k, c, D, [], [], wanted
+        if k == 'tar':
+            tree(D + '-packed', full=True)
+        yield k, c, D, [True, True], [(f'{D}/{shut}', 0o555)] if shut else [], wanted
 
 
 def one(job):
@@ -692,6 +883,8 @@ def one(job):
     base = c.split()[1] if c.startswith('cd ') and os.path.isdir(f'{D}/{c.split()[1]}') else ''
 
     def norm(x):  # one name for each file, also when the path goes through a link to a folder
+        if x.endswith('/.') or k == 'chmod' and x.endswith('/'):  # link/. is the folder itself
+            return os.path.relpath(os.path.realpath(os.path.join(D, base, x)), os.path.realpath(D))
         d, n = os.path.split(os.path.normpath(os.path.join(D, base, x)))
         return os.path.relpath(os.path.join(os.path.realpath(d), n), os.path.realpath(D))
 
@@ -714,11 +907,12 @@ def one(job):
                 (chg if n in a and n not in dele else made).add(n)
         elif z[0] == 'why' or l.startswith('no preview'):
             refuse = True
-    asked = re.search('rm: (remove|descend into) ', sh(D, c, answer='y\n' * 99).stderr)
+    first = {x: os.lstat(f'{D}/{x}').st_ino for x in a}
+    asked = re.search('(rm: (remove|descend into)|(mv|cp): (overwrite|replace|unwritable)) ', sh(D, c, answer='y\n' * 99).stderr)
     e = snap(D)
     gone = {x for x in a if x not in e}
     fresh = {x for x in e if x not in a}
-    diff = {x for x in e if x in a and a[x] != e[x] and not (a[x][0] == 'd' and e[x][0] == 'd' and 'chmod' not in c)}
+    diff = {x for x in e if x in a and a[x] != e[x] and not (a[x][0] == e[x][0] == 'd' and k != 'chmod')}
     if refuse and wanted != 'right':
         return k, 'declined', a != b, c, ''
     if refuse or wanted == 'declined':
@@ -726,15 +920,23 @@ def one(job):
     if twice:
         return k, 'wrong', a != b, c, f'counted twice: {sorted(twice)}'
     if bool(asked) != ('it will ask' in out):
-        return k, 'wrong', a != b, c, f'rm {"asks" if asked else "does not ask"}, the preview says otherwise'
+        return k, 'wrong', a != b, c, f'it {"asks" if asked else "does not ask"}, the preview says otherwise'
+    if c.endswith(' > after'):  # written only if the command ended the way the preview expects
+        if ('after' in made) != ('after' in fresh) and 'only if the part before || fails' not in out:
+            return k, 'wrong', a != b, c, f'the part at the end {"ran" if "after" in fresh else "did not run"}, the preview says otherwise'
+        made.discard('after'), fresh.discard('after')
+    diff -= {x for x in diff - chg if any(first[x] == first.get(y) for y in chg)}  # another name of a file that was named
     if k == 'git':
         good = (gone | fresh | diff) == chg
-    elif 'chmod' in c:  # a file may already have had the right mode: setting it once more must change nothing
-        mode = re.search(r'chmod (?:-[Rv] )?(\S+)', c)[1]
-        again = (
-            lambda x: not subprocess.run(['chmod', '--', mode, f'{D}/{x}'], capture_output=True).returncode
-            and os.lstat(f'{D}/{x}').st_mode & 0o7777 == e[x][2]
-        )
+    elif k == 'chmod':  # a file may already have had the right mode: setting it once more must change nothing
+        mode = next((w for w in c.split()[1:] if re.fullmatch(r'\d+|[ugoa]*[-+=][rwxXstugo,=]*', w) and w not in ('--', '-c')), '')
+
+        def again(x):
+            for i in range(x.count('/')):  # its folder may be closed by now
+                os.chmod(D + '/' + '/'.join(x.split('/')[: i + 1]), 0o700)
+            os.chmod(f'{D}/{x}', e[x][2])
+            return not subprocess.run(['chmod', '--', mode, f'{D}/{x}'], capture_output=True).returncode and os.lstat(f'{D}/{x}').st_mode & 0o7777 == e[x][2]
+
         good = not gone and not fresh and diff <= chg and all(x in a and (x in diff or again(x)) for x in chg)
     elif k in ('redir', 'dd', 'tee'):
         good = dele == gone and made == fresh and diff <= chg and all(x in a for x in chg)
@@ -750,7 +952,7 @@ def one(job):
 
 
 with concurrent.futures.ThreadPoolExecutor(min(8, (os.cpu_count() or 2) * 2)) as pool:
-    jobs = [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_DECLINED, 'declined')]
+    jobs = [] if A.made_up else [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_DECLINED, 'declined'), *known(KNOWN_SHUT, 'declined', 'build')]
     done = list(pool.map(one, jobs + [prepare(t) for t in range(A.count)]))
 per = collections.defaultdict(collections.Counter)
 for k, result, *_ in done:

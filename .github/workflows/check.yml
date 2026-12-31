@@ -18,11 +18,11 @@ jobs:
         include:
           - system: Ubuntu 24.04
           - system: Debian 12
-            image: --image debian:12
+            image: --image bashowl-test:12
           - system: Debian 13
-            image: --image debian:13
+            image: --image bashowl-test:13
           - system: Debian testing
-            image: --image debian:testing
+            image: --image bashowl-test:testing
     steps:
       - uses: actions/checkout@v7
       - run: make

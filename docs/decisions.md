@@ -8,3 +8,6 @@ One line for each choice, newest last.
 - Commands that change only the current shell, such as `cd` and `alias`, are kind 4: nothing is lost when the terminal closes.
 - docs/coverage.md is written by hand until version 0.2, which makes it from one list.
 - The dim line for commands without a preview is a box in 0.2, because it needs that list.
+- The test images are built on the computer that runs the tests, from tests/Dockerfile. Nothing has to be published or trusted, and no account is needed.
+- `tests/truth.py --image bashowl-test:13` builds its image by itself, and stops if git is missing or an ordinary user can't use sudo there. A check that was left out must not look like one that passed.
+- In the test images every user may use sudo without a password, because the tests run under whatever user id the person has.

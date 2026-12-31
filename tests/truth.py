@@ -3,9 +3,12 @@
 
 Makes up random commands in scratch folders, asks for the preview, really runs each command there, and compares.
 
-    python3 tests/truth.py 1000                                 on this computer, without commands that delete files
-    python3 tests/truth.py 1000 --image debian:13               inside a throwaway container (podman or docker)
-    python3 tests/truth.py 1000 --image debian:13 --removals    also rm, find -delete and git clean
+    python3 tests/truth.py 1000                                       on this computer, without commands that delete files
+    python3 tests/truth.py 1000 --image bashowl-test:13               inside a throwaway container (podman or docker)
+    python3 tests/truth.py 1000 --image bashowl-test:13 --removals    also rm, find -delete and git clean
+
+bashowl-test:12, :13 and :testing are Debian with git and sudo. They are built here from tests/Dockerfile, which needs
+the network the first time. Any other image with bash works too, but without git in it the git commands are left out.
 
 Commands that delete files run only inside a container. It has no network, and it can see nothing of this
 computer except one new folder under /tmp and the plugin, which it cannot change.
@@ -23,13 +26,14 @@ A = ap.parse_args()
 R = random.Random(A.seed)
 SRC = PLUGIN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
 if A.removals and not A.image:
-    sys.exit('Commands that delete files run only inside a container. Add, for example: --image debian:13')
+    sys.exit('Commands that delete files run only inside a container. Add, for example: --image bashowl-test:13')
 if not os.path.exists(SRC + '/bashowl.so'):
     sys.exit('Build the plugin first: make')
 TOP = tempfile.mkdtemp(prefix='bashowl-')
 INSIDE = []
 ROOT = not os.getuid()  # root never meets a permission problem, so a test that root starts goes on as "nobody"
 USER, GROUP = (65534, 65534) if ROOT else (os.getuid(), os.getgid())
+OURS = A.image.startswith('bashowl-test:')
 if A.image:
     tool = (
         shutil.which('docker' if ROOT else 'podman')
@@ -38,6 +42,14 @@ if A.image:
     )
     name = os.path.basename(TOP).lower().replace('_', '-')
     PLUGIN = '/opt/bashowl'
+    if OURS:
+        here = os.path.dirname(os.path.abspath(__file__))
+        args = [f'--build-arg=VERSION={A.image.split(":")[1]}', f'--build-arg=WHO={USER}']
+        if subprocess.run(
+            [tool, 'build', '-q', '--network=host', *args, '-t', A.image, '-f', here + '/Dockerfile', here],
+            stdout=subprocess.DEVNULL,
+        ).returncode:
+            sys.exit(f'Could not build {A.image} from tests/Dockerfile. It needs to reach deb.debian.org.')
     keep = ['--userns=keep-id'] if tool.endswith('podman') else []
     subprocess.run(
         [
@@ -49,6 +61,8 @@ if A.image:
             name,
             '--network',
             'none',
+            '--hostname',
+            'localhost',  # sudo complains about a name it can't look up
             '--user',
             f'{USER}:{GROUP}',
             *keep,
@@ -65,6 +79,8 @@ if A.image:
     )
     atexit.register(subprocess.run, [tool, 'kill', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     INSIDE = [tool, 'exec', name]
+    if OURS and subprocess.run([*INSIDE, 'sudo', 'true'], stdin=subprocess.DEVNULL).returncode:
+        sys.exit(f'An ordinary user cannot use sudo in {A.image}.')
 if ROOT:
     if not INSIDE:
         PLUGIN = shutil.copytree(SRC, TOP + '/plugin')  # nobody may not be allowed to look inside root's folders
@@ -79,6 +95,8 @@ GIT = (
     shutil.which('git')
     and not subprocess.run(INSIDE + ['sh', '-c', 'command -v git'], capture_output=True).returncode
 )
+if OURS and not GIT:
+    sys.exit('This needs git, on this computer and in the image.')
 
 F = [
     'a.log',
@@ -520,7 +538,7 @@ total = collections.Counter(r for _, r, *_ in done)
 touched = [c for _, _, t, c, _ in done if t]
 print(', '.join(f"{k} {n['right']}/{n['right'] + n['wrong']}" for k, n in sorted(per.items())))
 print(
-    f"{A.image or 'this computer'}, seed {A.seed}{', with removals' if A.removals else ''}: {total['right']} of {total['right'] + total['wrong']} previews exactly right, {total['declined']} declined, {len(touched)} touched a file"
+    f"{A.image or 'this computer'}, seed {A.seed}{', with removals' if A.removals else ''}{'' if GIT else ', without git'}: {total['right']} of {total['right'] + total['wrong']} previews exactly right, {total['declined']} declined, {len(touched)} touched a file"
 )
 for c in touched:
     print('  PREVIEW CHANGED FILES:', c)

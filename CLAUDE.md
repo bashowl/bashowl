@@ -30,7 +30,9 @@ and when a command is finished, and docs/decisions.md the choices already made.
 
 - Docker is there but not running. Start it with `dockerd > /tmp/dockerd.log 2>&1 &`.
 - The typing tests need pyte: `pip install --break-system-packages pyte`.
-- Docker Hub can be reached, deb.debian.org can't. `buildpack-deps:trixie` is Debian 13 with git.
+- The test images need deb.debian.org, which the network settings must allow. If they do, first run
+  `sh tools/cloud-debian.sh debian:12 debian:13 debian:testing`, so that apt in a build gets through the session's proxy.
+- If they don't, use images from Docker Hub that have git but no sudo: `buildpack-deps:bookworm-scm`, `trixie-scm` and `forky-scm` (testing).
 - Everything starts as root. `tests/truth.py` steps down to an ordinary user by itself.
 
 ## Rules

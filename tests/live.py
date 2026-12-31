@@ -1,0 +1,464 @@
+"""Types into a real interactive bash, one key at a time, and watches the screen.
+
+    python3 tests/live.py                on this computer
+    sudo python3 tests/live.py FOLDER    inside an unpacked Debian system, with chroot
+
+Every run gets a new folder under /tmp. Nothing here deletes files.
+"""
+
+import os, pty, select, time, sys, fcntl, termios, struct, hashlib, subprocess, shutil, tempfile, statistics as st
+import pyte
+
+SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
+OWN = {}
+
+
+def own(deb=''):
+    """The folder of this run, as the shell sees it."""
+    if deb not in OWN:
+        OWN[deb] = tempfile.mkdtemp(prefix='bashowl-typing-', dir=deb + '/tmp')[len(deb) :]
+        os.makedirs(deb + OWN[deb] + '/home')
+    return OWN[deb]
+
+
+class T:
+    """A terminal with bash in it. type() presses keys, text() reads the screen."""
+
+    def __init__(
+        s,
+        cwd,
+        deb='',
+        plugin=True,
+        cols=100,
+        rows=26,
+        extra='',
+        rc=None,
+        late='',
+        rcsplit=False,
+        ps1=r'\[\e[92m\]\W\[\e[0m\] $ ',
+    ):
+        s.screen = pyte.Screen(cols, rows)
+        s.stream = pyte.ByteStream(s.screen)
+        lib = '/opt/owl' if deb else SRC
+        home = own(deb) + '/home'
+        if rc is None:
+            f = tempfile.NamedTemporaryFile('w', dir=deb + home, prefix='rc', delete=False)
+            rc = f.name[len(deb) :]
+            f.write(
+                f"PS1='{ps1}'\n{extra.replace('; ',chr(10)) if rcsplit else extra}\n"
+                + (f"source {lib}/bashowl.bash\n" if plugin else '')
+                + late
+                + '\n'
+            )
+            f.close()
+        pid, fd = pty.fork()
+        if pid == 0:
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+            os.environ.clear()
+            os.environ.update(
+                PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+                TERM='xterm-256color',
+                HOME=home,
+                LANG='C.UTF-8',
+                V='notes.txt',
+            )
+            if deb:
+                os.chroot(deb)
+            os.chdir(cwd)
+            os.execvp('bash', ['bash'] + (['--rcfile', rc] if rc else ['--norc']) + ['-i'])
+        s.fd = fd
+        s.pid = pid
+        s.pump(0.7)
+
+    def pump(s, t):
+        end = time.time() + t
+        while True:
+            left = end - time.time()
+            if left <= 0:
+                return
+            r, _, _ = select.select([s.fd], [], [], left)
+            if r:
+                try:
+                    s.stream.feed(os.read(s.fd, 65536))
+                except OSError:
+                    return
+
+    def send(s, x):
+        os.write(s.fd, x.encode())
+
+    def type(s, x, gap=0.01):
+        for ch in x:
+            s.send(ch)
+            s.pump(gap)
+
+    def lines(s):
+        return [l.rstrip() for l in s.screen.display]
+
+    def text(s):
+        return '\n'.join(s.lines()).rstrip()
+
+    def wait(s, f, lim=3):
+        t = time.perf_counter()
+        while time.perf_counter() - t < lim:
+            if f(s.text()):
+                return (time.perf_counter() - t) * 1000
+            r, _, _ = select.select([s.fd], [], [], 0.002)
+            if r:
+                s.stream.feed(os.read(s.fd, 65536))
+        return None
+
+    def clear(s):
+        s.send('\x05\x15')
+        s.pump(0.08)
+
+    def close(s):
+        try:
+            os.close(s.fd)
+        except OSError:
+            pass
+        try:
+            os.kill(s.pid, 9)
+            os.waitpid(s.pid, 0)
+        except Exception:
+            pass
+
+
+def install(deb):
+    if deb:
+        os.makedirs(deb + '/opt/owl', exist_ok=True)
+        for f in ('bashowl.so', 'engine.bash', 'bashowl.bash'):
+            shutil.copy(f'{SRC}/{f}', deb + '/opt/owl')
+
+
+def setup(deb):
+    install(deb)
+    D = tempfile.mkdtemp(dir=deb + own(deb)) + '/project'
+    os.makedirs(D + '/build/tmp')
+    os.makedirs(D + '/src')
+    for n, b in dict(
+        [
+            ('app.log', 820),
+            ('error.log', 4100),
+            ('old.log', 96000),
+            ('draft.txt', 400),
+            ('notes.txt', 5200),
+            ('src/main.c', 900),
+            ('build/a.o', 12000),
+            ('build/b.o', 34000),
+        ]
+    ).items():
+        open(f'{D}/{n}', 'w').write(('line of text\n' * (b // 13 + 1))[:b])
+    open(D + '/app.conf', 'w').write('port=80\nhost=foo\npath=/srv/foo\n')
+    return D
+
+
+if __name__ == '__main__':
+    deb = sys.argv[1] if len(sys.argv) > 1 else ''
+    D = setup(deb)
+    C = D[len(deb) :]
+    name = os.path.basename(deb) or 'ubuntu'
+    sig = lambda: hashlib.md5(
+        b''.join(
+            p.encode() + (open(p, 'rb').read() if os.path.isfile(p) else b'')
+            for p in sorted(os.path.join(r, f) for r, ds, fs in os.walk(D) for f in ds + fs)
+        )
+    ).hexdigest()
+    before = sig()
+
+    def typing(plugin):
+        t = T(C, deb, plugin)
+        ls = []
+        for c in [
+            "cp -r build src/main.c notes.txt new",
+            "mv draft.txt notes.txt",
+            "chmod -R 644 build src",
+            "sed -i 's/foo/bar/' app.conf",
+        ]:
+            for i in range(1, len(c) + 1):
+                t.send(c[i - 1])
+                want = ('project $ ' + c[:i]).rstrip()
+                ms = t.wait(lambda x: any(l.startswith(want) for l in x.split('\n')) or c[i - 1] == ' ', 1)
+                ls.append(ms or 1000)
+                t.pump(0.012)
+            t.clear()
+        t.close()
+        ls.sort()
+        return st.median(ls), ls[int(len(ls) * 0.95)]
+
+    print(
+        name,
+        '| key to screen, ms (median, 95th): without %.1f %.1f | with %.1f %.1f' % (typing(False) + typing(True)),
+    )
+    t = T(C, deb)
+    lat = []
+    cases = [
+        ('cp *.log build', 'creates 3 files'),
+        ('cp -r build new', 'creates 2 files and 2 folders'),
+        ('mv draft.txt notes.txt', 'overwrites 1 file'),
+        ("chmod 600 *.log", 'changes permissions on 3 files'),
+        ("sed -i 's/foo/bar/' app.conf", 'changes 2 lines'),
+        ('echo hi | tee notes.txt', 'overwrites 1 file'),
+        ('echo hi > notes.txt', 'overwrites 1 file'),
+        ('mv *.zip build', 'nothing matches'),
+        ('cp $(ls) x', 'no preview'),
+    ]
+    for c, w in cases * 3:
+        t.type(c[:-1])
+        t.pump(0.15)
+        t.send(c[-1])
+        ms = t.wait(lambda x: w in x)
+        lat.append(ms)
+        t.clear()
+        if ms is None:
+            print('NOT SHOWN', c, '|', t.text())
+    lat = sorted(x for x in lat if x)
+    print(
+        name,
+        '| last key to preview, ms: median %.0f, slowest %.0f, shown %d/%d'
+        % (st.median(lat), lat[-1], len(lat), len(cases) * 3),
+    )
+    nasty = [
+        "cp $(touch pwned) x",
+        "cp `touch pwned` x",
+        "cp \"$(touch pwned)\" x",
+        "cp a \"`touch pwned`\"",
+        "sed -i 's/x/y/w pwned' app.conf",
+        "sed -i '1e touch pwned' app.conf",
+        "find . -exec touch pwned \\;",
+        "find . -fprint pwned",
+        "find . -name \"$(touch pwned)\"",
+        "mv ${x:=$(touch pwned)} y",
+        "mv ${x:=pwned} y",
+        "cp <(touch pwned) x",
+        "cp >(touch pwned) x",
+        "mv a b; touch pwned",
+        "cd src && touch pwned",
+        "mv a[$(touch pwned)] b",
+        "mv $a[$(touch pwned)] b",
+        "mv ${a[$(touch pwned)]} b",
+        "mv ${!a@P} b",
+        "mv a b & touch pwned",
+        "mv a b || touch pwned",
+        "> pwned",
+        "echo hi > pwned",
+        "echo hi > $(touch pwned)",
+        "cat app.log > notes.txt",
+        "mv notes.txt pwned",
+        "cp notes.txt pwned",
+        "tar cf pwned .",
+        "chmod -R 000 .",
+        "dd if=/dev/zero of=pwned",
+        "mv $[$(touch pwned)] b",
+        "mv $((a[$(touch pwned)])) b",
+        "cp {1..99999999} b",
+        "mv 'unfinished",
+        "mv \\",
+        "mv \"unfinished $(touch pwned)",
+        "touch pwned",
+        "kill -9 $$",
+        "cp a b\\; touch pwned",
+        "mv [a=$(touch pwned)]=1 b",
+        "x=1 mv a b",
+        "!touch",
+        "mv !! b",
+    ]
+    for c in nasty:
+        t.type(c, 0.004)
+        t.pump(0.12)
+        t.clear()
+    print(
+        name,
+        '| commands typed but never entered:',
+        len(nasty),
+        '| files changed:',
+        sig() != before,
+        '| shell still alive:',
+        t.wait(lambda x: 'project $' in x) is not None,
+    )
+    ok = []
+    t.type('mv draft.txt notes.txt')
+    t.pump(0.2)
+    ok.append(('shown', 'overwrites 1 file' in t.text()))
+    t.send('\x03')
+    t.pump(0.2)
+    ok.append(('gone after Ctrl-C', 'overwrites' not in t.text()))
+    t.send('\x0c')
+    t.pump(0.1)
+    t.type('mv old.log older.log')
+    t.pump(0.2)
+    a = 'moves old.log to older.log' in t.text()
+    t.send('\r')
+    t.pump(0.3)
+    ok.append(
+        (
+            'shown, then gone after Enter, and the command ran',
+            a and 'moves' not in t.text() and os.path.exists(D + '/older.log') and not os.path.exists(D + '/old.log'),
+        )
+    )
+    t.type('echo one two')
+    t.pump(0.1)
+    t.send('\r')
+    t.pump(0.2)
+    ok.append(
+        (
+            'normal command output is clean',
+            'one two' in t.lines() and t.lines()[t.lines().index('one two') + 1] == 'project $',
+        )
+    )
+    t.type('mv app')
+    for _ in range(3):
+        t.send('\t')
+        t.pump(0.2)
+    x = t.text()
+    ok.append(('Tab list still readable', 'app.conf  app.log' in x))
+    t.type('l')
+    t.send('\t')
+    t.pump(0.2)
+    t.type('new.log')
+    t.pump(0.2)
+    ok.append(('Tab completes and preview follows', 'moves app.log to new.log' in t.text()))
+    t.clear()
+    t.send('\x12')
+    t.pump(0.1)
+    t.type('echo o')
+    t.pump(0.2)
+    ok.append(('Ctrl-R search works', "echo one two" in t.text()))
+    t.send('\x07')
+    t.pump(0.1)
+    t.clear()
+    t.send('\x1b[A')
+    t.pump(0.2)
+    t.send('\x1b[A')
+    t.pump(0.2)
+    ok.append(
+        (
+            'up arrow brings back the mv and previews it',
+            'mv old.log older.log' in t.text() and 'old.log does not exist' in t.text(),
+        )
+    )
+    t.clear()
+    t.type('for x in 1 2; do')
+    t.send('\r')
+    t.pump(0.1)
+    t.type('mv app.log x')
+    t.pump(0.2)
+    ok.append(('quiet on the second line of a loop', 'moves' not in t.text()))
+    t.send('\x03')
+    t.pump(0.1)
+    t.send('\x0c')
+    t.pump(0.1)
+    t.type('read -e -p "name? " z')
+    t.send('\r')
+    t.pump(0.1)
+    t.type('mv app.log x')
+    t.pump(0.2)
+    ok.append(('quiet inside read -e', 'moves' not in t.text()))
+    t.send('\r')
+    t.pump(0.1)
+    t.send('\x0c')
+    t.pump(0.1)
+    t.type("alias zap='chmod 777'")
+    t.send('\r')
+    t.pump(0.1)
+    t.type('zap app.log')
+    t.pump(0.2)
+    ok.append(('sees through aliases', '777 lets every user' in t.text()))
+    t.clear()
+    long = 'cp app.log ' + '/'.join(['averyveryverylongfoldername'] * 6)
+    t.type(long, 0.004)
+    t.pump(0.2)
+    ok.append(('long line that wraps', 'there is no folder' in t.text()))
+    t.clear()
+    t.send('\x0c')
+    t.pump(0.1)
+    for _ in range(30):
+        t.send('\r')
+        t.pump(0.02)
+    t.type('mv draft.txt notes.txt')
+    t.pump(0.25)
+    l = [x for x in t.lines() if x]
+    ok.append(
+        (
+            'works on the last row of the window',
+            l[-3].startswith('project $ mv') and 'moves' in l[-2] and 'overwrites' in l[-1],
+        )
+    )
+    t.send('\x1b[D' * 4)
+    t.pump(0.2)
+    l = [x for x in t.lines() if x]
+    ok.append(
+        (
+            'moving left keeps it tidy',
+            l[-3].startswith('project $ mv')
+            and 'overwrites' in l[-1]
+            and t.screen.cursor.x == len('project $ mv draft.txt notes.txt') - 4,
+        )
+    )
+    t.clear()
+    t.type('bashowl off')
+    t.send('\r')
+    t.pump(0.1)
+    t.type('mv app.log x')
+    t.pump(0.2)
+    ok.append(('bashowl off', "moves" not in t.text()))
+    t.clear()
+    t.type('bashowl on')
+    t.send('\r')
+    t.pump(0.1)
+    open(D + '/bad\x1b[31mname.log', 'w').write('x')
+    t.send('\x0c')
+    t.pump(0.1)
+    t.type('chmod 600 bad*')
+    t.pump(0.2)
+    ok.append(('control codes in a file name are made harmless', 'bad?[31mname.log' in t.text()))
+    t.clear()
+    kids = subprocess.run(['ps', '--ppid', str(t.pid), '-o', 'stat='], capture_output=True, text=True).stdout.split()
+    ok.append(('no leftover processes', not kids))
+    t.send('\x0c')
+    t.pump(0.1)
+    t.type('mv draft.txt notes.txt')
+    t.pump(0.2)
+    fcntl.ioctl(t.fd, termios.TIOCSWINSZ, struct.pack('HHHH', 26, 60, 0, 0))
+    t.screen.resize(26, 60)
+    os.kill(t.pid, 28)
+    t.pump(0.4)
+    ok.append(
+        (
+            'survives a resized window',
+            t.text().count('overwrites 1 file') == 1 and t.lines()[0] == 'project $ mv draft.txt notes.txt',
+        )
+    )
+    t.clear()
+    p = T(C, deb, False)
+    p.type('mv app')
+    for _ in range(3):
+        p.send('\t')
+        p.pump(0.2)
+    q = T(C, deb, True)
+    q.type('mv app')
+    for _ in range(3):
+        q.send('\t')
+        q.pump(0.2)
+    ok.append(('Tab list looks the same as in a plain shell', p.lines()[:3] == q.lines()[:3]))
+    p.close()
+    q.close()
+    t.close()
+    print(name, '|', sum(b for _, b in ok), 'of', len(ok), 'everyday checks pass', [a for a, b in ok if not b])
+    B = os.path.dirname(D) + '/big'
+    os.makedirs(B)
+    subprocess.run(
+        "mkdir -p many && cd many && for i in $(seq 200); do mkdir $i; (cd $i; seq 500 | xargs touch); done",
+        shell=True,
+        cwd=B,
+    )
+    t = T(B[len(deb) :], deb, ps1='$ ')
+    t.type('chmod -R 700 man')
+    t.pump(0.1)
+    t.send('y')
+    ms = t.wait(lambda x: 'permissions' in x, 8)
+    print(
+        name,
+        '| folder with 100,000 files: preview after %.0f ms:' % (ms or -1),
+        [l for l in t.lines() if 'permissions' in l],
+    )
+    t.close()

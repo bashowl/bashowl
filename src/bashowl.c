@@ -1,0 +1,372 @@
+/*
+ * bashowl.c - draws a live preview under the bash prompt.
+ *
+ * Bash gives scripts no way to run something on every keystroke, so this is a small plugin that bash
+ * loads into itself with "enable -f". It uses hooks that readline, bash's line editor, offers:
+ *
+ *   rl_getc_function        waits for a key. We wait for a key or for a finished preview.
+ *   rl_redisplay_function   runs whenever the line is drawn. We let readline draw it, then add rows below.
+ *
+ * The second hook is in place only while bash is waiting for keys. If readline finds it set while it is
+ * starting up, or when TERM changes, it does not read what the terminal can do, and long lines break.
+ *
+ * The preview is worked out in a forked copy of the shell, so typing never waits for it, and the copy
+ * sees the same folder, variables, aliases and options as the real one.
+ *
+ * Only names exported by the bash program are used, so no bash headers are needed to build this.
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/select.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <wchar.h>
+#include <wctype.h>
+
+/* ---- What we borrow from bash and readline ---- */
+typedef struct word_desc { char *word; int flags; } WORD_DESC;
+typedef struct word_list { struct word_list *next; WORD_DESC *word; } WORD_LIST;
+struct builtin { char *name; int (*function)(WORD_LIST *); int flags; char *const *long_doc; const char *short_doc; char *handle; };
+
+extern char *rl_line_buffer;
+extern int rl_end, rl_point, rl_readline_state, _rl_vis_botlin, _rl_last_v_pos;
+extern FILE *rl_outstream, *rl_instream;
+extern void (*rl_redisplay_function)(void), rl_redisplay(void), rl_get_screen_size(int *, int *);
+extern int (*rl_getc_function)(FILE *), rl_getc(FILE *), (*rl_signal_event_hook)(void), rl_pending_signal(void);
+extern void rl_check_signals(void), (*rl_deprep_term_function)(void), rl_deprep_terminal(void);
+extern void *rl_attempted_completion_function;
+extern char *current_prompt_string, *ps1_prompt;
+extern char **history_tokenize(const char *);
+extern int history_expand(const char *, char **), history_expansion, expand_aliases;
+extern char *alias_expand(const char *);
+extern void *make_new_array_variable(char *), *bind_array_element(void *, long, char *, int), *xmalloc(size_t);
+extern int parse_and_execute(char *, const char *, int), subshell_environment;
+extern void without_job_control(void), restore_original_signals(void), setifs(void *);
+extern int change_flag(int, int), function_trace_mode, error_trace_mode, unbound_vars_is_error;
+extern void *shell_variables, *global_variables, *find_variable(const char *), *bind_variable(const char *, char *, int);
+extern int variable_context;
+extern char *get_string_value(const char *);
+extern WORD_DESC *make_word(const char *);
+extern WORD_LIST *make_word_list(WORD_DESC *, WORD_LIST *), *expand_words(WORD_LIST *);
+
+#define SEARCHING 0x180          /* readline is searching the history */
+#define EVAL_FLAGS (0x1 | 0x4)   /* not interactive, and keep out of the history */
+#define ROWS 7
+#define ROW_BYTES 1024
+
+static int enabled, job = -1, nrows, stale, drawn, strict;
+static pid_t worker;
+static char row[ROWS][ROW_BYTES], tint[ROWS], *last, inbox[65536];
+static size_t have;
+
+static char *copy(const char *s) { return strcpy(xmalloc(strlen(s) + 1), s); }
+
+/* ---- Working out a preview, away from the keyboard ---- */
+
+/* The line as bash will really see it, after !history and aliases. */
+static char *resolve(const char *line) {
+  char *a = copy(line), *b = NULL;
+  if (history_expansion && strchr(a, '!')) {
+    int r = history_expand(a, &b);
+    if (r < 0 || r == 2 || !b) { free(a); return copy(""); }
+    free(a); a = b;
+  }
+  if (expand_aliases && (b = alias_expand(a))) { free(a); a = b; }
+  return a;
+}
+
+/* Cheap check, so that most lines never start a worker at all. */
+static int listed(const char *list, const char *w, size_t len) {
+  size_t n;
+  for (; *list; list += n) { list += strspn(list, " "); n = strcspn(list, " "); if (n && n == len && !strncmp(list, w, n)) return 1; }
+  return 0;
+}
+
+static int worth_a_look(const char *s) {
+  const char *list = get_string_value("BASHOWL_COMMANDS");      /* set at the top of engine.bash */
+  if (strchr(s, '>')) return 1;
+  while (list && *s) {
+    size_t n; const char *slash, *w;
+    s += strspn(s, " \t;&|(\\");
+    n = strcspn(s, " \t;&|()");
+    for (w = s, slash = s; slash < s + n; slash++) if (*slash == '/') w = slash + 1;
+    if (s[n] && listed(list, w, s + n - w)) return 1;
+    s += n; if (*s) s++;
+  }
+  return 0;
+}
+
+static int name_char(int c) { return c == '_' || (c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'z'); }
+
+/* Reads a word the way bash would. Returns 0 if it is safe to expand, 1 if expanding it would run code
+ * or needs something we cannot know, 2 if a quote is still open. Names one variable that is empty. */
+static int vet(const char *w, char *blank, size_t room) {
+  int quote = 0, digits = 0, range = 0; const char *s;
+  if (*w && strchr(";&|<>()", *w)) return 1;
+  for (s = w; *s; s++) {
+    if (quote == '\'') { if (*s == '\'') quote = 0; continue; }
+    if (quote == 'C') { if (*s == '\\' && s[1]) s++; else if (*s == '\'') quote = 0; continue; }
+    if (*s == '\\') { if (!s[1]) return 2; s++; continue; }
+    if (*s == '"') { quote = quote ? 0 : '"'; continue; }
+    if (!quote && *s == '\'') { quote = '\''; continue; }
+    if (*s == '`') return 1;
+    if (!quote && (*s == '<' || *s == '>') && s[1] == '(') return 1;
+    if (!quote) {                                   /* {1..999999} would take forever */
+      if (*s == '.' && s[1] == '.') range = 1;
+      digits = *s >= '0' && *s <= '9' ? digits + 1 : 0;
+      if (range && digits > 4) return 1;
+    }
+    if (*s == '$' && s[1]) {
+      const char *n = s + 1, *e; char name[128]; int brace = *n == '{';
+      if (*n == '(' || *n == '[') return 1;
+      if (!quote && *n == '\'') { quote = 'C'; s++; continue; }
+      if (brace) n++;
+      if (strchr("0123456789@*#?-", *n) || (*n == '_' && !name_char(n[1]))) return 1;   /* $1, $?, $_ differ in here */
+      for (e = n; name_char(*e); e++) ;
+      if (brace && *e != '}') return 1;             /* ${x:=y} and friends can change things */
+      if (e > n && e - n < 127) {
+        const char *v;
+        memcpy(name, n, e - n); name[e - n] = 0; v = get_string_value(name);
+        if (!v && strict) return 3;                 /* "set -u" is on, so bash itself would stop here */
+        if (!v || !*v) snprintf(blank, room, "$%s", name);
+        s = brace ? e : e - 1;
+      }
+    }
+  }
+  return quote ? 2 : 0;
+}
+
+/* Expands one word in the scope of the prompt, so that "rm $i" means your $i and not one of the engine's. */
+static int expand(const char *word) {
+  static long blanks; long i = 0; int verdict, depth = variable_context;
+  void *scope = shell_variables, *reply, *empty; WORD_LIST *l = NULL; char blank[140] = "";
+  shell_variables = global_variables; variable_context = 0; setifs(find_variable("IFS"));
+  if (!(verdict = vet(word, blank, sizeof blank))) l = expand_words(make_word_list(make_word(word), NULL));
+  shell_variables = scope; variable_context = depth; setifs(find_variable("IFS"));
+  if (verdict || !(reply = find_variable("reply"))) return verdict ? verdict : 1;
+  if (*blank && (empty = find_variable("empty"))) bind_array_element(empty, blanks++, blank, 0);
+  for (; l; l = l->next) bind_array_element(reply, i++, l->word->word, 0);
+  return 0;
+}
+
+/* Runs in the copy. The copy must never run the user's traps, or trip over options such as "set -e". */
+static int run_engine(const char *line) {
+  static const char off[] = "euxv"; char **t = history_tokenize(line); long i;
+  function_trace_mode = error_trace_mode = 0;       /* so that the next line drops every trap */
+  restore_original_signals(); without_job_control(); subshell_environment = 0x8;
+  strict = unbound_vars_is_error; expand_aliases = 0;   /* aliases in the line are already resolved; ours must not change */
+  for (i = 0; off[i]; i++) change_flag(off[i], '+');
+  void *words = make_new_array_variable(copy("OWL_TOK"));
+  for (i = 0; t && t[i]; i++) bind_array_element(words, i, t[i], 0);
+  i = parse_and_execute(copy("_owl_main"), "bashowl", EVAL_FLAGS);
+  fflush(stdout);
+  return i != 0;
+}
+
+static void stop(void) {
+  if (job >= 0) close(job);
+  if (worker > 0) kill(-worker, SIGTERM);
+  job = -1; worker = 0;
+}
+
+static void start(const char *line) {
+  int p[2], null;
+  if (pipe(p)) return;
+  fflush(stdout); fflush(rl_outstream);
+  if ((worker = fork()) < 0) { close(p[0]); close(p[1]); worker = 0; return; }
+  if (worker == 0) {
+    setpgid(0, 0);
+    signal(SIGTERM, SIG_DFL); signal(SIGINT, SIG_DFL); signal(SIGALRM, SIG_DFL);
+    alarm(5);                                                   /* give up on anything slower than this */
+    null = open("/dev/null", O_RDWR);
+    dup2(null, 0); dup2(p[1], 1); dup2(null, 2);
+    if (p[0] > 2) close(p[0]);
+    if (p[1] > 2) close(p[1]);
+    if (null > 2) close(null);
+    run_engine(line);
+    _exit(0);
+  }
+  setpgid(worker, worker);
+  close(p[1]);
+  job = p[0]; have = 0;
+  fcntl(job, F_SETFD, FD_CLOEXEC); fcntl(job, F_SETFL, O_NONBLOCK);
+}
+
+/* Reads what the worker has sent. Returns 1 once the preview is complete. */
+static int collect(void) {
+  ssize_t n = 0; char *s, *e; int finished = 0;
+  while (have < sizeof inbox - 1 && (n = read(job, inbox + have, sizeof inbox - 1 - have)) > 0) have += n;
+  if (n < 0 && (errno == EAGAIN || errno == EINTR)) return 0;
+  close(job); job = -1; worker = 0; inbox[have] = 0; nrows = stale = 0;
+  for (s = inbox; *s; s = e) {
+    e = s + strcspn(s, "\n"); if (*e) *e++ = 0;
+    if (*s == '=') finished = 1;                                /* the engine always ends with this */
+    else if (s[0] && s[1] == '\t' && nrows < ROWS) { tint[nrows] = s[0]; snprintf(row[nrows++], ROW_BYTES, "%s", s + 2); }
+  }
+  if (!finished) { nrows = 1; tint[0] = 'd'; strcpy(row[0], "no preview: it took too long, or something went wrong"); }
+  return 1;
+}
+
+/* ---- Drawing ---- */
+
+/* Prints text cut to the width of the window. File names can contain anything, so control characters
+ * are replaced: a file name must never be able to send commands to the terminal. */
+static void put(const char *s, int room) {
+  mbstate_t st; wchar_t w; size_t n, left = strlen(s); int used = 0, width, total = 0;
+  const char *p = s;
+  memset(&st, 0, sizeof st);
+  for (n = left; n; ) { size_t k = mbrtowc(&w, p, n, &st); if (k == 0 || k > n) { memset(&st, 0, sizeof st); k = 1; w = L'?'; } width = wcwidth(w); total += width < 0 ? 1 : width; p += k; n -= k; }
+  memset(&st, 0, sizeof st);
+  if (total > room) room -= 3;
+  while (left) {
+    size_t k = mbrtowc(&w, s, left, &st); int bad = 0;
+    if (k == 0 || k > left) { memset(&st, 0, sizeof st); k = 1; bad = 1; }
+    width = bad ? 1 : wcwidth(w);
+    if (!bad && (width < 0 || iswcntrl(w))) { bad = 1; width = 1; }
+    if (used + width > room) { fputs("...", rl_outstream); break; }
+    if (bad) fputc('?', rl_outstream); else fwrite(s, 1, k, rl_outstream);
+    used += width; s += k; left -= k;
+  }
+}
+
+static const char *colour(char c) {
+  if (stale) return "\033[90m";
+  switch (c) { case 'r': return "\033[91m"; case 'g': return "\033[92m"; case 'y': return "\033[93m"; case 'd': return "\033[90m"; default: return ""; }
+}
+
+/* Draws the rows below the line being typed and puts the cursor back where it was. */
+static void draw(void) {
+  int lines = 24, cols = 80, below = _rl_vis_botlin - _rl_last_v_pos, n = nrows, i;
+  FILE *o = rl_outstream;
+  rl_get_screen_size(&lines, &cols);
+  if (below < 0) below = 0;
+  if (n > lines - _rl_vis_botlin - 2) n = lines - _rl_vis_botlin - 2;
+  if (n < 0) n = 0;
+  if (!n && !drawn) return;
+  for (i = 0; i < below + n; i++) fputs("\033D", o);            /* make room, scrolling if we are at the bottom */
+  if (below + n) fprintf(o, "\033[%dA", below + n);
+  fputs("\0337", o);
+  if (below) fprintf(o, "\033[%dB", below);
+  for (i = 0; i < n; i++) { fputs("\033[B\r\033[K  ", o); fputs(colour(tint[i]), o); put(row[i], cols - 4); fputs("\033[m", o); }
+  fputs(n ? "\033[J\0338" : "\033[B\r\033[J\0338", o);
+  fflush(o);
+  drawn = n;
+}
+
+static void wipe(void) { int keep = nrows; nrows = 0; draw(); nrows = keep; }
+
+/* ---- The hooks ---- */
+
+/* True at the ordinary prompt. False inside "read -e" and on the second line of an unfinished command. */
+static int at_prompt(void) { return enabled && rl_attempted_completion_function && current_prompt_string == ps1_prompt; }
+
+/* Compares the line with the last one we looked at, starts a new preview if it changed, and draws what we have. */
+static void look(void) {
+  if (!at_prompt()) return;
+  if (rl_readline_state & SEARCHING) { stop(); free(last); last = NULL; nrows = 0; draw(); return; }
+  if (!last || strcmp(last, rl_line_buffer)) {
+    int waiting = 0; char *line;
+    free(last); last = strdup(rl_line_buffer);
+    stop();
+    line = resolve(last);
+    if (!worth_a_look(line)) nrows = 0;
+    else {
+      stale = 1;
+      if (ioctl(fileno(rl_instream), FIONREAD, &waiting) == 0 && waiting > 0) { free(last); last = NULL; } /* more keys are coming */
+      else start(line);
+    }
+    free(line);
+  }
+  draw();
+}
+
+static void on_redisplay(void) {
+  int rows = _rl_vis_botlin, point = rl_point;
+  rl_redisplay();
+  if (drawn && _rl_vis_botlin > rows) {              /* a long line has wrapped onto our rows, which readline knows nothing about */
+    rl_point = rl_end; rl_redisplay();
+    fputs("\033[J", rl_outstream); drawn = 0;        /* clear everything after the end of the line */
+    rl_point = point; rl_redisplay();
+  }
+  look();
+}
+
+static void on_finish(void) { rl_redisplay_function = rl_redisplay; rl_deprep_terminal(); }   /* the line is done */
+
+static int on_wait(FILE *in) {
+  int c, n, sig, fd = fileno(in); sigset_t hold, before; fd_set r;
+  if (at_prompt() && rl_redisplay_function != on_redisplay) { rl_redisplay_function = on_redisplay; look(); }
+  sigemptyset(&hold); sigaddset(&hold, SIGINT); sigaddset(&hold, SIGWINCH);
+  while (at_prompt()) {
+    FD_ZERO(&r); FD_SET(fd, &r); if (job >= 0) FD_SET(job, &r);
+    sigprocmask(SIG_BLOCK, &hold, &before);                     /* so that no signal slips in between the next two steps */
+    errno = EINTR;
+    n = rl_pending_signal() ? -1 : pselect((job > fd ? job : fd) + 1, &r, NULL, NULL, NULL, &before);
+    if (n < 0 && errno != EINTR) n = -2;
+    sigprocmask(SIG_SETMASK, &before, NULL);
+    if (n == -2) break;
+    if (n < 0) {
+      if ((sig = rl_pending_signal())) {
+        wipe();
+        if (sig == SIGINT) { stop(); nrows = 0; }
+        if (sig == SIGWINCH) rl_redisplay_function = rl_redisplay;   /* or readline prints the whole line a second time */
+        rl_check_signals();
+        if (sig != SIGINT) rl_redisplay_function = on_redisplay;
+        if (sig == SIGWINCH) draw();
+      }
+      if (rl_signal_event_hook) (*rl_signal_event_hook)();      /* for Ctrl-C this jumps straight to a new prompt */
+      continue;
+    }
+    if (job >= 0 && FD_ISSET(job, &r) && collect()) draw();
+    if (FD_ISSET(fd, &r)) break;
+  }
+  c = rl_getc(in);
+  if (drawn && c >= 0 && c < 32 && c != 27 && c != 8) wipe();   /* Enter, Tab and friends print below the line */
+  return c;
+}
+
+/* ---- The "bashowl" command ---- */
+
+static void off(void) {
+  if (!enabled) return;
+  stop(); enabled = nrows = drawn = 0;
+  rl_redisplay_function = rl_redisplay; rl_getc_function = rl_getc; rl_deprep_term_function = rl_deprep_terminal;
+}
+
+static int say(WORD_LIST *args) {
+  const char *verb = args ? args->word->word : "status";
+  if (!strcmp(verb, "on")) { rl_getc_function = on_wait; rl_deprep_term_function = on_finish; enabled = 1; return 0; }
+  if (!strcmp(verb, "off")) { off(); return 0; }
+  if (!strcmp(verb, "status")) { printf("bashowl is %s\n", enabled ? "on" : "off"); return 0; }
+  if (!strcmp(verb, "expand") && args->next) return expand(args->next->word->word);   /* used by the engine */
+  if (!strcmp(verb, "explain") && args->next) {
+    char *line = resolve(args->next->word->word); pid_t kid; int st = 1; sigset_t child, before;
+    sigemptyset(&child); sigaddset(&child, SIGCHLD);
+    fflush(stdout);
+    sigprocmask(SIG_BLOCK, &child, &before);              /* or bash's own handler may collect the copy before we do */
+    if ((kid = fork()) == 0) {
+      int null = open("/dev/null", O_RDWR); dup2(null, 0); dup2(null, 2);
+      sigprocmask(SIG_SETMASK, &before, NULL);
+      bind_variable("OWL_PLAIN", "1", 0); _exit(run_engine(line));
+    }
+    free(line);
+    if (kid > 0) while (waitpid(kid, &st, 0) < 0 && errno == EINTR) ;
+    sigprocmask(SIG_SETMASK, &before, NULL);
+    if (st) puts("no preview: something went wrong");
+    return st != 0;
+  }
+  fputs("usage: bashowl on | off | status | explain 'command'\n", stderr);
+  return 2;
+}
+
+int bashowl_builtin_load(char *name) { (void)name; return 1; }
+void bashowl_builtin_unload(char *name) { (void)name; off(); }
+
+static char *const help[] = { "Shows what a command would do while you type it, before you press Enter.", "", "It only reads. It never runs the command you typed.", NULL };
+struct builtin bashowl_struct = { "bashowl", say, 1, help, "bashowl on | off | status | explain 'command'", 0 };

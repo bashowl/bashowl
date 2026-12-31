@@ -1,0 +1,32 @@
+# Runs on GitHub, free for public projects: every pull request, and every change to main.
+# It compares 1,000 random previews with what the commands really do, on Ubuntu and inside three Debian versions.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  truth:
+    name: ${{ matrix.system }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Ubuntu 24.04
+          - system: Debian 12
+            image: --image debian:12
+          - system: Debian 13
+            image: --image debian:13
+          - system: Debian testing
+            image: --image debian:testing
+    steps:
+      - uses: actions/checkout@v7
+      - run: make
+      - run: python3 tests/truth.py 1000 ${{ matrix.image }}
+      - name: The demo on the web page says the same as the real tool
+        if: ${{ !matrix.image }}
+        run: node tests/demo.mjs

@@ -1,0 +1,166 @@
+"""Real people's setups: options, traps, aliases, functions and prompts.
+
+python3 tests/setups.py
+sudo python3 tests/setups.py FOLDER    inside an unpacked Debian system, with chroot
+"""
+
+import sys, os, time, shutil
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import live
+
+deb = sys.argv[1] if len(sys.argv) > 1 else ''
+D = live.setup(deb)
+C = D[len(deb) :]
+name = os.path.basename(deb) or 'ubuntu'
+res = []
+
+
+def case(n, extra, typed='mv draft.txt notes.txt', want='overwrites 1 file', ps1=r'\W $ ', after=None, **k):
+    t = live.T(C, deb, extra=extra, ps1=ps1, **k)
+    t.type(typed)
+    t.pump(0.35)
+    x = t.text()
+    good = want in x
+    if after:
+        good = good and after(t)
+    res.append((n, good))
+    if not good:
+        print('  FAILED', n, '\n    ' + x.replace('\n', '\n    '))
+    t.close()
+
+
+trapfile = C + '/trap-ran'
+case('set -u', 'set -u;')
+case('set -u with a missing variable', 'set -u;', 'mv $nope notes.txt', 'is not set, so bash will stop')
+case(
+    'set -T, DEBUG and RETURN traps never fire while typing',
+    f"set -T; trap 'touch {trapfile}' DEBUG RETURN;",
+    after=lambda t: (os.path.exists(D + '/trap-ran') and os.utime(D + '/trap-ran', (1, 1)) is None)
+    and (t.type(' ') or t.pump(0.3) or True)
+    and os.path.getmtime(D + '/trap-ran') == 1,
+)
+case(
+    'set -E and an ERR trap',
+    f"set -E; trap 'touch {C}/err-ran' ERR;",
+    'mv nofile x',
+    'nofile does not exist',
+    after=lambda t: not os.path.exists(D + '/err-ran'),
+)
+case('an EXIT trap', f"trap 'touch {C}/exit-ran' EXIT;", after=lambda t: not os.path.exists(D + '/exit-ran'))
+case(
+    'set -e',
+    'set -e;',
+    after=lambda t: (t.send('\x03'), t.pump(0.2), t.type('echo alive'), t.send('\r'), t.pump(0.2))
+    and 'alive' in t.lines(),
+)
+case('IFS=:', "IFS=:; z=draft.txt:app.log;", 'cp $z build', 'creates 2 files: build/draft.txt  build/app.log')
+case('nullglob', 'shopt -s nullglob;')
+case('failglob', 'shopt -s failglob;')
+case(
+    'dotglob, globstar, extglob',
+    'shopt -s dotglob globstar extglob;',
+    'cp !(*.txt|*.log|build|src|trap-ran) build',
+    'creates 1 file: build/app.conf',
+)
+case('set -f', "set -f;", "cp *.log build", '*.log')
+case('set -o posix after loading', '', late='set -o posix')
+case(
+    'TERM set after loading',
+    '',
+    late='export TERM=xterm-256color',
+    after=lambda t: (t.send('\x0c'), t.pump(0.3))
+    and t.lines()[0] == 'project $ mv draft.txt notes.txt'
+    and t.text().count('overwrites') == 1,
+)
+case(
+    'aliases for the tools it uses',
+    "shopt -s expand_aliases; alias find=fd sed='sed -n' diff='diff --color=always' stat=false tar=false ps=false realpath=false; ",
+    "chmod -R 700 build",
+    'permissions on 2 files and 2 folders',
+)
+case(
+    'functions for the tools it uses',
+    "find() { echo no; }; stat() { echo no; }; diff() { echo no; }; ",
+    "sed -i 's/foo/bar/' app.conf",
+    'changes 2 lines',
+)
+case('your own mv function', "mv() { command mv -i \"$@\"; };", want='function of your own')
+case('alias mv=mv -i', "alias mv='mv -i';", want='it will ask before overwriting')
+case('two-line prompt', '', ps1=r'\n\[\e[1m\]\w\[\e[0m\]\n> ')
+case('prompt that runs a command', '', ps1=r'$(echo x) \t $ ')
+case('PROMPT_COMMAND', "PROMPT_COMMAND='history -a; printf \"\\e]0;title\\a\"';")
+case(
+    'vi mode',
+    'set -o vi;',
+    after=lambda t: (t.send('\x1b'), t.pump(0.6), t.send('0'), t.pump(0.2), t.send('x'), t.pump(0.3))
+    and 'v draft.txt notes.txt' in t.text()
+    and 'overwrites' not in t.text(),
+)
+case('history off', 'set +H; set +o history;', 'mv draft.txt "a!b"', 'moves draft.txt to a!b')
+case('narrow window', '', cols=34, rows=8, want='overwrites 1')
+case('three-row window', '', cols=60, rows=3, want='moves draft.txt', ps1='$ ')
+case(
+    'dumb terminal stays off',
+    'export TERM=dumb;',
+    'bashowl status',
+    'status',
+    after=lambda t: 'overwrites' not in t.text(),
+)
+t = live.T(C, deb, plugin=False)
+t.type(f". {'/opt/owl' if deb else live.SRC}/bashowl.bash")
+t.send('\r')
+t.pump(0.4)
+t.type('mv draft.txt notes.txt')
+t.pump(0.4)
+res.append(('switched on by hand at the prompt', 'overwrites 1 file' in t.text()))
+t.close()
+t = live.T(C, deb)
+t.send('\x1b[200~mv draft.txt notes.txt\x1b[201~')
+t.pump(0.4)
+res.append(('pasted text is previewed', 'overwrites 1 file' in t.text()))
+t.close()
+t = live.T(C, deb)
+t.send('mv draft.txt notes.txt')
+t.pump(0.4)
+res.append(('very fast typing ends with the right preview', 'overwrites 1 file' in t.text()))
+t.close()
+t = live.T(C, deb)
+t.send('echo one\recho two\rmv nofile x')
+t.pump(0.6)
+x = t.text()
+res.append(('type-ahead is not lost', 'one' in t.lines() and 'two' in t.lines() and 'nofile does not exist' in x))
+t.close()
+t = live.T(C, deb)
+t.type('sleep 30 &')
+t.send('\r')
+t.pump(0.2)
+t.type('mv draft.txt notes.txt')
+t.pump(0.2)
+t.clear()
+t.type('jobs')
+t.send('\r')
+t.pump(0.2)
+x = t.text()
+res.append(('background jobs untouched', 'Running' in x and 'sleep 30' in x))
+t.type('fg')
+t.send('\r')
+t.pump(0.2)
+t.send('\x1a')
+t.pump(0.3)
+res.append(('fg and Ctrl-Z still work', 'Stopped' in t.text()))
+t.type('kill %1')
+t.pump(0.1)
+t.send('\r')
+t.pump(0.2)
+t.close()
+if deb:
+    rc = live.own(deb) + '/home/rc-debian'
+    open(deb + rc, 'w').write(open(deb + '/etc/skel/.bashrc').read() + '\nsource /opt/owl/bashowl.bash\n')
+    t = live.T(C, deb, rc=rc)
+    t.pump(0.3)
+    t.type('mv draft.txt notes.txt')
+    t.pump(0.3)
+    res.append(("Debian's own default .bashrc", 'overwrites 1 file' in t.text()))
+    t.close()
+print(name, '|', sum(b for _, b in res), 'of', len(res), 'setups pass', [a for a, b in res if not b])

@@ -1,0 +1,23 @@
+Package: bashowl
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: @WHO@
+Installed-Size: @SIZE@
+Depends: bash (>= 5.2), libc6 (>= 2.28)
+Recommends: procps
+Suggests: git
+Section: shells
+Homepage: https://github.com/bashowl/bashowl
+Priority: optional
+Description: shows what a command will do while you type it
+ bashowl adds a few lines under the bash prompt that say what the command
+ you are typing would do: which files it would overwrite, move, change or
+ delete, and how big they are. The preview appears before you press Enter and
+ disappears when you do.
+ .
+ It only reads. It never runs the command you are typing, and when it cannot
+ be sure it says "no preview" instead of guessing.
+ .
+ It covers rm, mv, cp, chmod, find -delete, sed -i, tar extraction, dd, tee,
+ kill, pkill, killall, file redirects, and the git commands that throw
+ work away.

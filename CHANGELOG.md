@@ -74,6 +74,11 @@ In your shell:
 
 - Pressing Tab twice where a command goes listed 38 inner functions of bashowl, such as `_owl_rm`. `set` and `declare -F` did too. They
   are gone. The only name it adds is the command `bashowl`.
+- After a key such as Alt-X or F5 that you gave a command with `bind -x`, the end of a preview row could stay next to your line and look like
+  part of it, as in `mv draft.txt notes.txtes.txt`.
+- It is now tested next to bash-completion, fzf, starship and bash-preexec, loaded before or after them.
+- With ble.sh there are no previews, because ble.sh draws the line itself. A new terminal says so when ble.sh is loaded first, and
+  `bashowl status` always does. Before, it only said "bashowl is on".
 - With `set -k`, no preview came at all, without a reason. It now says "no preview: set -k is on".
 
 ## 0.0

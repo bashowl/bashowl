@@ -1,0 +1,21 @@
+# The image from tests/Dockerfile, plus the tools people often have in their bash next to bashowl: bash-completion, fzf, starship,
+# bash-preexec and ble.sh. tests/live.py builds it for tests/beside.py and for tests/mirror.py --beside. Only for amd64.
+# bash-completion and fzf come from the system, so each system tests its own version. The others are fixed versions from GitHub.
+ARG IMAGE=bashowl-test:13
+FROM $IMAGE
+# Ubuntu's small images leave out /usr/share/doc, where fzf keeps its bash files.
+RUN rm -f /etc/dpkg/dpkg.cfg.d/excludes; if command -v apt-get; then \
+        apt-get update && apt-get install -y --no-install-recommends bash-completion fzf gawk make && rm -rf /var/lib/apt/lists/*; \
+    else \
+        dnf install -y --setopt=install_weak_deps=False bash-completion fzf gawk make tar gzip && dnf clean all; \
+    fi
+WORKDIR /opt/tools
+ADD https://github.com/starship/starship/releases/download/v1.28.1/starship-x86_64-unknown-linux-musl.tar.gz starship.tgz
+ADD https://github.com/rcaloras/bash-preexec/archive/d866eeefdb8dfce075cbd4e37dc73c4deb4b0bd2.tar.gz preexec.tgz
+ADD https://github.com/akinomyoga/ble.sh/archive/152942758f567e51fd17bdc7b3783d27b3c476aa.tar.gz ble.tgz
+ADD https://github.com/akinomyoga/blesh-contrib/archive/d2109203480a7dfe1dead5f5f8f9f15a9146c90d.tar.gz contrib.tgz
+RUN echo 'e37c84a07c3ed34da273934c2474380ddac1f1c67a6593051e8a938b04e3e168  starship.tgz' | sha256sum -c && \
+    for f in *.tgz; do tar xzf $f || exit 1; done && \
+    mv starship /usr/local/bin/ && mv bash-preexec-*/bash-preexec.sh . && \
+    mv blesh-contrib-*/* ble.sh-*/contrib/ && make -C ble.sh-* install PREFIX=/usr/local && rm -rf *.tgz *-*/
+WORKDIR /

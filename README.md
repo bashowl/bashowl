@@ -41,6 +41,8 @@ with `make deb`. `bashowl off` turns it off in one terminal.
 | `git reset --hard`, `git checkout --`, `git restore`, `git branch -D` | the edits or commits that would be lost |
 | `kill`, `pkill`, `killall` | which programs would stop |
 
+It works next to bash-completion, fzf, starship and bash-preexec, loaded before or after them. That is tested on all the systems above.
+
 It understands your variables, aliases, wildcards and `cd somewhere && ...`. It also tells you when you may not change a file, and
 that `sudo echo hi > file` does not do what it seems to.
 
@@ -86,7 +88,7 @@ About a quarter of these commands come from the fixed list of old mistakes, and 
 - Not covered yet: loops, `if`, brackets, here-documents, and options such as `cp -u` and `mv -b`.
 - In `a && b`, both parts are judged on your files as they are now.
 - It stops counting at 5,000 files and says "at least".
-- It has not been tested next to fzf, bash-completion, starship or ble.sh.
+- With [ble.sh](https://github.com/akinomyoga/ble.sh) it shows nothing, because ble.sh draws the line itself. `bashowl status` says so.
 
 ## Help build it
 

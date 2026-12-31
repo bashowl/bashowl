@@ -3,6 +3,7 @@
 # make check-debian   the same inside Debian 12, 13 and testing with git and sudo, and with commands that delete files (podman or docker)
 # make check-others   the same inside Ubuntu 22.04, Ubuntu 24.04 and Fedora
 # make check-typing   type into a real bash inside all six systems (add -j9 -O to run nine at once: 6 minutes)
+# make check-beside   type next to bash-completion, fzf, starship, bash-preexec and ble.sh inside the same six (add -j2 -O: 5 minutes)
 # make try        build docs/try-bashowl.sh, the one file people can try without installing
 # make install    install under /usr/local (change with PREFIX=)
 # make deb        build a Debian package for this machine
@@ -35,6 +36,11 @@ check-typing: $(TYPING)
 $(TYPING): all
 	python3 tests/$(firstword $(subst ., ,$@)).py $(if $(filter mirror.%,$@),900 1) --image bashowl-test:$(patsubst mirror.%,%,$(patsubst setups.%,%,$(@:live.%=%)))
 
+BESIDE := $(foreach v,$(DEBIAN) $(OTHERS),beside.$v)
+check-beside: $(BESIDE)
+$(BESIDE): all
+	python3 tests/beside.py --image bashowl-test:$(patsubst beside.%,%,$@)
+
 try: docs/try-bashowl.sh
 
 docs/try-bashowl.sh: src/try.sh src/bashowl.c src/engine.bash src/bashowl.bash src/bashowl.so tools/pack.sh
@@ -57,4 +63,4 @@ deb: all
 	cd $(STAGE) && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums
 	dpkg-deb --root-owner-group -Zxz --build $(STAGE) build/
 
-.PHONY: all check check-debian check-others check-typing $(TYPING) try install deb
+.PHONY: all check check-debian check-others check-typing $(TYPING) check-beside $(BESIDE) try install deb

@@ -14,6 +14,8 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - The same on Ubuntu 22.04, Ubuntu 24.04 and Fedora: `make check-others`
 - Typing in a real terminal: `python3 tests/live.py`, `python3 tests/setups.py`, `python3 tests/mirror.py 900 1` (need pyte: `sudo apt install python3-pyte`)
 - The same three inside containers of all six systems, 6 minutes: `make -j9 -O check-typing` (needs podman or docker, but not pyte)
+- Next to bash-completion, fzf, starship, bash-preexec and ble.sh, in the same containers, 5 minutes: `make -j2 -O check-beside`. With random keys:
+  `python3 tests/mirror.py 900 1 --beside "fzf, before" --image bashowl-test:13` (the names are in `TOOLS` in tests/live.py)
 - Empty variables and `rm`, in containers: `python3 tests/empty.py` (needs pyte, and podman or docker)
 - What `rm` asks about read-only files, in containers: `python3 tests/asks.py` (the same needs)
 - The page's demo against the real tool: `node tests/demo.mjs`
@@ -66,6 +68,8 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - `<( ... )` is read again when it runs, so an alias such as `find=fd` leaks in unless aliases are off in the copy.
 - Names inside the engine can hide the user's own. Declare every one `local`, and expand words only with `bashowl expand`, which uses the user's names.
 - bash collects every finished child by itself. When we wait for one, block SIGCHLD first, or on a busy computer bash is sometimes quicker and we report a failure that never happened.
+- A key such as Alt-C can run a command (`bind -x`), which prints from the line on. Our rows must be gone by then, or the end of a row stays behind the command and reads as part of it. Such a key arrives as several bytes, and only `rl_readline_state` tells that we are inside one.
+- ble.sh replaces readline, which then never sees the line. `_ble_attached` says so, also after `ble-detach`.
 - The copy of the shell must drop all traps. Tools such as bash-preexec use a DEBUG trap and would record commands nobody ran.
 - Test as an ordinary user, not as root. Root never meets a permission problem, and that hid real mistakes: `chmod -R 600 folder` locks its owner out halfway, `cp` can't replace a read-only file but `mv` can, and `sudo` does not cover a `>`.
 - Whatever `src/bashowl.bash` leaves in the shell shows up when the person presses Tab. Our 38 functions did, so the engine is loaded only in the copy.

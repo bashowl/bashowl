@@ -48,7 +48,7 @@ extern char *alias_expand(const char *);
 extern void *make_new_array_variable(char *), *bind_array_element(void *, long, char *, int), *xmalloc(size_t);
 extern int parse_and_execute(char *, const char *, int), subshell_environment;
 extern void without_job_control(void), restore_original_signals(void), setifs(void *);
-extern int change_flag(int, int), function_trace_mode, error_trace_mode, unbound_vars_is_error;
+extern int change_flag(int, int), function_trace_mode, error_trace_mode, unbound_vars_is_error, place_keywords_in_env;
 extern void *shell_variables, *global_variables, *find_variable(const char *), *bind_variable(const char *, char *, int);
 extern int variable_context;
 extern char *get_string_value(const char *);
@@ -176,6 +176,9 @@ static int run_engine(const char *line) {
   for (i = 0; off[i]; i++) change_flag(off[i], '+');
   void *words = make_new_array_variable(copy("OWL_TOK"));
   for (i = 0; t && t[i]; i++) bind_array_element(words, i, t[i], 0);
+  if (place_keywords_in_env) {                      /* set -k takes x=y away from the command, wherever it stands */
+    puts(find_variable("OWL_PLAIN") ? "no preview: set -k is on" : "d\tno preview: set -k is on\n="); fflush(stdout); return 0;
+  }
   if (engine) parse_and_execute(copy(engine), "bashowl", EVAL_FLAGS);
   i = parse_and_execute(copy("_owl_main"), "bashowl", EVAL_FLAGS);
   fflush(stdout);

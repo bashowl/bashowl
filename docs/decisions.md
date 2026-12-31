@@ -30,4 +30,6 @@ One line for each choice, newest last.
 - Past the 5,000 files we count, the row says that rm may ask about others, because we haven't looked at them.
 - The plugin keeps the text of engine.bash and only the copies of the shell run it. A preview takes about 3 ms longer, a new terminal opens about 3 ms sooner, and Tab, `set` and `declare -F` show nothing of ours but the command `bashowl`.
 - tests/mirror.py gives the plain bash a command named `bashowl` too, so that Tab must offer exactly the same in both.
-- Ctrl-C a few milliseconds after other keys can end differently in two plain shells too, so tests/mirror.py waits 45 ms after each key.
+- Ctrl-C while bash is still busy with the keys before it ends differently in two plain shells too, so tests/mirror.py waits after each key, and longer after Tab.
+- When a Tab list fills the window, a preview scrolls it up by as many rows as it needs. tests/mirror.py allows up to seven there, and still compares every other row.
+- With `set -k` there is no preview: bash then takes every `x=y` away from the command, wherever it stands.

@@ -62,7 +62,8 @@ Results for version 0.0, leaving out commands that delete files:
 | Ubuntu 24.04 | 5.2.21 | 2,588 | 2,588 | 412 |
 
 Some files in the scratch folders are read-only, as in real life, and the commands run as an ordinary user. The Debian runs
-happen in containers. Those have no git, so the git previews have been compared on Ubuntu only.
+happen in containers. In this table those had no git, so its git previews are from Ubuntu only. The tests now use Debian images with
+git, made from `tests/Dockerfile`, and compare the git previews there too.
 
 The previews for `rm` and `find -delete` matched 446 out of 446 real runs on Ubuntu, in an earlier version. This version still
 needs that check, on Debian too. `make check-debian` does it inside containers.

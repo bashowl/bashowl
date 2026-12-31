@@ -1,6 +1,7 @@
 """Real people's setups: options, traps, aliases, functions and prompts.
 
 python3 tests/setups.py
+python3 tests/setups.py --image bashowl-test:13    inside a throwaway Debian (podman or docker)
 sudo python3 tests/setups.py FOLDER    inside an unpacked Debian system, with chroot
 """
 
@@ -12,7 +13,7 @@ import live
 deb = sys.argv[1] if len(sys.argv) > 1 else ''
 D = live.setup(deb)
 C = D[len(deb) :]
-name = os.path.basename(deb) or 'ubuntu'
+name = live.system(deb)
 res = []
 
 
@@ -154,9 +155,10 @@ t.pump(0.1)
 t.send('\r')
 t.pump(0.2)
 t.close()
-if deb:
+if os.path.exists(deb + '/etc/debian_version'):
     rc = live.own(deb) + '/home/rc-debian'
-    open(deb + rc, 'w').write(open(deb + '/etc/skel/.bashrc').read() + '\nsource /opt/owl/bashowl.bash\n')
+    load = f"\nsource {'/opt/owl' if deb else live.SRC}/bashowl.bash\n"
+    open(deb + rc, 'w').write(open(deb + '/etc/skel/.bashrc').read() + load)
     t = live.T(C, deb, rc=rc)
     t.pump(0.3)
     t.type('mv draft.txt notes.txt')
@@ -164,3 +166,4 @@ if deb:
     res.append(("Debian's own default .bashrc", 'overwrites 1 file' in t.text()))
     t.close()
 print(name, '|', sum(b for _, b in res), 'of', len(res), 'setups pass', [a for a, b in res if not b])
+sys.exit(not all(b for _, b in res))

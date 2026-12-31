@@ -5,7 +5,7 @@ screen. Then it presses Enter, answers yes to everything rm asks, and compares: 
 and whether the one named in the row is among them.
 
     python3 tests/asks.py                           Debian 12, 13 and testing (needs podman or docker, and pyte)
-    python3 tests/asks.py 200 --seed 7 --image 13   200 made-up lines on one system, the same ones as last time
+    python3 tests/asks.py 200 --seed 7 --system 13  200 made-up lines on one system, the same ones as last time
 """
 
 import argparse, concurrent.futures, os, random, re, select, subprocess, sys, time
@@ -136,9 +136,9 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
     ap.add_argument('count', type=int, nargs='?', default=100, help='made-up lines for each system')
     ap.add_argument('--seed', type=int, default=random.randrange(10**6))
-    ap.add_argument('--image', choices=['12', '13', 'testing'], action='append')
+    ap.add_argument('--system', choices=['12', '13', 'testing'], action='append')
     A = ap.parse_args()
-    here, versions = os.path.dirname(os.path.abspath(__file__)), A.image or ['12', '13', 'testing']
+    here, versions = os.path.dirname(os.path.abspath(__file__)), A.system or ['12', '13', 'testing']
     r = random.Random(A.seed)
     mine = [made_up(r) for _ in range(A.count)]
     work = [('me', LINES + DECLINED + mine), ('root', LINES[::3] + mine[::5]), ('small', SMALL)]

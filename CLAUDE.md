@@ -12,6 +12,7 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - Quick check, about 15 seconds: `make check`
 - All checks in Debian containers, with commands that delete files: `make check-debian` (needs podman or docker)
 - Typing in a real terminal: `python3 tests/live.py`, `python3 tests/setups.py`, `python3 tests/mirror.py 900 1` (need pyte: `sudo apt install python3-pyte`)
+- Empty variables and `rm`, in containers: `python3 tests/empty.py` (needs pyte, and podman or docker)
 - The page's demo against the real tool: `node tests/demo.mjs`
 - One preview as text: `make && bash --norc -c 'enable -f src/bashowl.so bashowl; . src/engine.bash; bashowl explain "mv a b"'`
 - The one-file version: `make try` writes docs/try-bashowl.sh. Rebuild it after every change in src/.

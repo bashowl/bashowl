@@ -19,6 +19,7 @@ for (const [p, e] of Preview.folder()) {
 }
 const commands = String.raw`
 mv draft.txt notes.txt|mv draft.txt new.txt|mv *.log backup|mv *.log backup/|mv app.log error.log photos|mv nofile x|mv *.zip backup|mv draft.txt nowhere/x|mv build photos|mv build backup|mv build build/tmp|mv -n draft.txt notes.txt
+rm -rf /|rm -rf $x/|rm $x/|rm -r build$x|rm "$x"|rm -rf "$x"|cp $x$(ls) backup
 mv -i draft.txt notes.txt|mv app.log backup/app.log build|mv draft.txt draft.txt|mv *.txt nowhere|mv photos/beach.jpg .|mv "draft.txt" 'my file.txt'|mv draft.txt "$dest"|mv ?????.txt backup|mv [ad]*.txt backup|mv build new|mv build notes.txt|mv draft.txt build/tmp
 cp *.log backup|cp *.log $dest|cp draft.txt notes.txt|cp draft.txt copy.txt|cp build new|cp -r build new|cp -r build photos|cp -r backup build|cp -r build build|cp notes.txt nowhere/|cp -n *.log backup|cp -i app.log backup|cp nofile x|cp -a photos copy|cp app.conf app.conf.bak|cp names.txt photos/|cp -r backup/ new
 sed -i 's/staging/www/' app.conf|sed -i s/80/8080/ app.conf|sed -i 's/a/b/g' names.txt|sed -i 's/zzz/y/' app.conf|sed -i.bak 's/staging/www/' app.conf|sed -in 's/staging/www/' app.conf|sed -i 's/e/3/' names.txt app.conf|sed -i 's/x/y/' nofile|sed -i 's/x/y/' build|sed 's/staging/www/' app.conf|sed -i 's/a/b/' names.txt ./names.txt|sed -i.bak 's/a/b/' names.txt names.txt.bak|sed -i 's/a/b/' build names.txt

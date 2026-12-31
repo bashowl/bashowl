@@ -28,12 +28,15 @@ Wrong previews that are fixed:
 - `git checkout` and `git restore` with a name git doesn't know, and `git reset --hard -- HEAD`, change nothing. The preview showed changes.
 - `dd` into a link shows the file the link points to, and `dd` from a folder is an error.
 - `sed 1d nofile || rm a.log` showed nothing. It now shows the deletion, with "only if the part before || fails".
+- `mv other/link other`, where the link leads nowhere, is refused, because both names are the same link. The preview showed it as moved.
+- `cp` of a link that leads nowhere is an error without `-d` or `-r`. The preview showed a new file.
 - `mv` with 1,000 names took 2.4 seconds. It now takes 0.1.
 - `rm -r link/`, where `link` is a link to a folder, deletes everything in that folder and keeps the link. The preview said rm refuses.
 - `git clean -ffd` also deletes other git repositories inside this one. The preview left them out.
 - `git clean -f` left out files with a quote, a backslash or a line break in their name.
 - `git clean -d` deletes without `-f` when git's setting clean.requireForce is off. The preview said it does nothing.
 - `rm`, `chmod` and `tee` count a file once, also when it comes up twice as `a.log ./a.log`.
+- On a system without `diff`, such as Fedora's container image, `sed -i` showed that nothing changes. It now says "no preview: this needs diff".
 
 When rm asks:
 

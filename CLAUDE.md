@@ -11,8 +11,9 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - Build: `make` (needs only gcc)
 - Quick check, about 15 seconds: `make check`
 - All checks in Debian containers, with commands that delete files: `make check-debian` (needs podman or docker)
+- The same on Ubuntu 22.04, Ubuntu 24.04 and Fedora: `make check-others`
 - Typing in a real terminal: `python3 tests/live.py`, `python3 tests/setups.py`, `python3 tests/mirror.py 900 1` (need pyte: `sudo apt install python3-pyte`)
-- The same three inside Debian containers: `make -j9 -O check-typing` (needs podman or docker, but not pyte)
+- The same three inside containers of all six systems, 6 minutes: `make -j9 -O check-typing` (needs podman or docker, but not pyte)
 - Empty variables and `rm`, in containers: `python3 tests/empty.py` (needs pyte, and podman or docker)
 - What `rm` asks about read-only files, in containers: `python3 tests/asks.py` (the same needs)
 - The page's demo against the real tool: `node tests/demo.mjs`
@@ -33,9 +34,10 @@ and when a command is finished, and docs/decisions.md the choices already made.
 
 - Docker is there but not running. Start it with `dockerd > /tmp/dockerd.log 2>&1 &`.
 - The typing tests need pyte: `pip install --break-system-packages pyte`.
-- The test images need deb.debian.org, which the network settings must allow. If they do, first run
-  `sh tools/cloud-debian.sh debian:12 debian:13 debian:testing`, so that apt in a build gets through the session's proxy.
-- If they don't, use images from Docker Hub that have git but no sudo: `buildpack-deps:bookworm-scm`, `trixie-scm` and `forky-scm` (testing).
+- The test images need deb.debian.org, archive.ubuntu.com, security.ubuntu.com and dl.fedoraproject.org, which the network settings must allow.
+  If they do, first run `sh tools/cloud-debian.sh debian:12 debian:13 debian:testing ubuntu:22.04 ubuntu:24.04 fedora`, so that apt and dnf in a
+  build get through the session's proxy.
+- If they don't, use, for Debian, images from Docker Hub that have git but no sudo: `buildpack-deps:bookworm-scm`, `trixie-scm` and `forky-scm` (testing).
 - Everything starts as root. `tests/truth.py`, and the typing tests with `--image`, step down to an ordinary user by themselves.
 
 ## Rules
@@ -67,6 +69,7 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - The copy of the shell must drop all traps. Tools such as bash-preexec use a DEBUG trap and would record commands nobody ran.
 - Test as an ordinary user, not as root. Root never meets a permission problem, and that hid real mistakes: `chmod -R 600 folder` locks its owner out halfway, `cp` can't replace a read-only file but `mv` can, and `sudo` does not cover a `>`.
 - Whatever `src/bashowl.bash` leaves in the shell shows up when the person presses Tab. Our 38 functions did, so the engine is loaded only in the copy.
+- A small system may lack a tool the engine asks. Without `diff`, as in Fedora's container image, `sed -i` seemed to change nothing.
 - git's messages are translated. Read them with LC_ALL=C.
 - `history_tokenize` splits `&>>` into `&>` and `>`.
 - The random tests find only what they make up. They passed for `find . -name x -delete` while `find . -delete -name x` was wrong.

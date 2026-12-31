@@ -4,11 +4,12 @@ Types commands into a real bash in a container, where bashowl is loaded from the
 screen. Then it presses Enter, answers yes to everything rm asks, and compares: how many read-only files rm asked about,
 and whether the one named in the row is among them.
 
-    python3 tests/asks.py                           Debian 12, 13 and testing (needs podman or docker, and pyte)
+    python3 tests/asks.py                           Debian, Ubuntu and Fedora (needs podman or docker, and pyte)
     python3 tests/asks.py 200 --seed 7 --system 13  200 made-up lines on one system, the same ones as last time
 """
 
-import argparse, concurrent.futures, os, random, re, select, subprocess, sys, time
+import argparse, concurrent.futures, os, random, re, select, sys, time
+import images
 from empty import TOOL, Box, rows
 
 START = r"""
@@ -136,16 +137,15 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
     ap.add_argument('count', type=int, nargs='?', default=100, help='made-up lines for each system')
     ap.add_argument('--seed', type=int, default=random.randrange(10**6))
-    ap.add_argument('--system', choices=['12', '13', 'testing'], action='append')
+    ap.add_argument('--system', choices=images.DEBIAN + images.OTHERS, action='append')
     A = ap.parse_args()
-    here, versions = os.path.dirname(os.path.abspath(__file__)), A.system or ['12', '13', 'testing']
+    versions = A.system or images.DEBIAN + images.OTHERS
     r = random.Random(A.seed)
     mine = [made_up(r) for _ in range(A.count)]
     work = [('me', LINES + DECLINED + mine), ('root', LINES[::3] + mine[::5]), ('small', SMALL)]
     jobs = []
     for v in versions:  # the same images as tests/truth.py, because this needs sudo
-        args = [f'--build-arg=VERSION={v}', f'--build-arg=WHO={os.getuid() or 65534}', '-t', f'bashowl-test:{v}']
-        subprocess.run([TOOL, 'build', '-q', '--network=host', *args, '-f', here + '/Dockerfile', here], check=True, stdout=subprocess.DEVNULL)
+        images.build(TOOL, f'bashowl-test:{v}')
         jobs += [(f'bashowl-test:{v}', u, lines[i::n]) for u, lines in work for n in [len(lines) // 20 + 1] for i in range(n)]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         results = list(zip(jobs, pool.map(group, jobs)))
@@ -155,7 +155,7 @@ if __name__ == '__main__':
         miss = [d for d in done if d[0] == 'wrong' or (d[0] == 'declined') != (d[2] in DECLINED) and d[2] in LINES + DECLINED + SMALL and d[1] != 'root']
         right = [d for d in done if d[0] == 'right']
         bad += len(miss)
-        print(f'debian {v}, seed {A.seed}: {len(right)} of {len(right) + len(miss)} lines say what rm really asks, and it asked in {sum(d[4] for d in right)}. {sum(d[0] == "declined" for d in done)} got no preview')
+        print(f'bashowl-test:{v}, seed {A.seed}: {len(right)} of {len(right) + len(miss)} lines say what rm really asks, and it asked in {sum(d[4] for d in right)}. {sum(d[0] == "declined" for d in done)} got no preview')
         for _, user, line, what, *_ in miss[:12]:
             print(f'  WRONG as {user}: {line}\n      {what}')
     sys.exit(bool(bad))

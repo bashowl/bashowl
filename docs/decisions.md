@@ -20,3 +20,5 @@ One line for each choice, newest last.
 - "$x is empty here" also stands above "no preview", because that is when an ordinary user would miss it: `rm -rf $x/*` reaches files that belong to root.
 - For `rm -rf /` the preview says both that it is your entire system and that rm refuses it, so that the warning stays when a variable is empty.
 - tests/empty.py copies the plugin into its containers instead of sharing the folder, because its commands delete the whole system as root.
+- With `--image`, a typing test runs whole inside the container, Python and screen included, because it makes files and looks at processes next to the shell it types into.
+- The typing tests end with an error when something is wrong, so that `make` and GitHub can notice. Before, they only printed it.

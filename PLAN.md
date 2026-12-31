@@ -31,7 +31,7 @@ This box is never ticked for good. It comes back with each version.
   Check: the git previews are compared on Debian too, in the image that has git, and an ordinary user can run `sudo true` in the image.
 - [x] The typing tests can also run inside a container.
   Check: `tests/live.py`, `tests/setups.py` and `tests/mirror.py 900 1` pass there on Debian 12, 13 and testing.
-- [ ] No difference in 20,000 random keys on each system. One turned up once on Debian 13, and 4,800 more keys did not bring it back.
+- [x] No difference in 20,000 random keys on each system. One turned up once on Debian 13, and 4,800 more keys did not bring it back.
   Check: `tests/mirror.py` presses 20,000 on each.
 - [ ] Everything also passes on Ubuntu 22.04, Ubuntu 24.04 and Fedora.
   Check: the same tests, in a container of each.

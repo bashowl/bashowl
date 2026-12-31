@@ -36,6 +36,7 @@ keys = {
     'Ctrl-L': '\x0c',
     'Ctrl-C': '\x03',
     'Tab': '\t',
+    'Tab twice': '\t\t',
 }
 text = [
     'mv draft.txt ',
@@ -63,7 +64,7 @@ while steps < N:
         rows=40,
         ps1=R.choice(['$ ', r'\W $ ', r'\[\e[1;32m\]you@debian\[\e[0m\]:\[\e[34m\]\w\[\e[0m\]\$ ', r'\n\W\n> ']),
     )
-    a, b = live.T(C, deb, False, **k), live.T(C, deb, True, **k)
+    a, b = live.T(C, deb, False, extra=live.ONE_NAME, **k), live.T(C, deb, True, **k)
     log = []
     for t in (a, b):
         t.type("HISTFILE=; echo one")

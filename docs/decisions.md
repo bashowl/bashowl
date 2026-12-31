@@ -28,3 +28,6 @@ One line for each choice, newest last.
 - When rm asks about read-only files follows what it does on Debian 12, 13 and testing: you may not write to the file, rm isn't root, there is no `-f`, and its input is a terminal. tests/asks.py checks each of these against the real rm.
 - `rm -r` with a folder you may not read gets no preview: it depends on what is inside, and Debian 12 and 13 ask different questions there.
 - Past the 5,000 files we count, the row says that rm may ask about others, because we haven't looked at them.
+- The plugin keeps the text of engine.bash and only the copies of the shell run it. A preview takes about 3 ms longer, a new terminal opens about 3 ms sooner, and Tab, `set` and `declare -F` show nothing of ours but the command `bashowl`.
+- tests/mirror.py gives the plain bash a command named `bashowl` too, so that Tab must offer exactly the same in both.
+- Ctrl-C a few milliseconds after other keys can end differently in two plain shells too, so tests/mirror.py waits 45 ms after each key.

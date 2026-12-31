@@ -66,6 +66,7 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - bash collects every finished child by itself. When we wait for one, block SIGCHLD first, or on a busy computer bash is sometimes quicker and we report a failure that never happened.
 - The copy of the shell must drop all traps. Tools such as bash-preexec use a DEBUG trap and would record commands nobody ran.
 - Test as an ordinary user, not as root. Root never meets a permission problem, and that hid real mistakes: `chmod -R 600 folder` locks its owner out halfway, `cp` can't replace a read-only file but `mv` can, and `sudo` does not cover a `>`.
+- Whatever `src/bashowl.bash` leaves in the shell shows up when the person presses Tab. Our 38 functions did, so the engine is loaded only in the copy.
 - git's messages are translated. Read them with LC_ALL=C.
 - `history_tokenize` splits `&>>` into `&>` and `>`.
 - The random tests find only what they make up. They passed for `find . -name x -delete` while `find . -delete -name x` was wrong.

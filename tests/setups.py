@@ -67,6 +67,11 @@ case(
 case('set -f', "set -f;", "cp *.log build", '*.log')
 case('set -o posix after loading', '', late='set -o posix')
 case(
+    'options and aliases set after loading',
+    '',
+    late='shopt -u extglob interactive_comments; set -k; alias local=false find=false declare=false',
+)
+case(
     'TERM set after loading',
     '',
     late='export TERM=xterm-256color',

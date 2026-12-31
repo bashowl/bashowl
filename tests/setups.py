@@ -92,6 +92,12 @@ case(
     "sed -i 's/foo/bar/' app.conf",
     'changes 2 lines',
 )
+few = live.own(deb) + '/home/few'  # a small system, such as the Fedora container image, has no diff
+os.mkdir(deb + few)
+for tool in os.listdir(deb + '/usr/bin'):
+    if tool != 'diff':
+        os.symlink('/usr/bin/' + tool, f'{deb}{few}/{tool}')
+case('no diff on this computer', f'PATH={few};', "sed -i 's/foo/bar/' app.conf", 'no preview: this needs diff')
 case('your own mv function', "mv() { command mv -i \"$@\"; };", want='function of your own')
 case('alias mv=mv -i', "alias mv='mv -i';", want='it will ask before overwriting')
 case('two-line prompt', '', ps1=r'\n\[\e[1m\]\w\[\e[0m\]\n> ')
@@ -161,15 +167,15 @@ t.pump(0.1)
 t.send('\r')
 t.pump(0.2)
 t.close()
-if os.path.exists(deb + '/etc/debian_version'):
-    rc = live.own(deb) + '/home/rc-debian'
+if os.path.exists(deb + '/etc/skel/.bashrc'):
+    rc = live.own(deb) + '/home/rc-default'
     load = f"\nsource {'/opt/owl' if deb else live.SRC}/bashowl.bash\n"
     open(deb + rc, 'w').write(open(deb + '/etc/skel/.bashrc').read() + load)
     t = live.T(C, deb, rc=rc)
     t.pump(0.3)
     t.type('mv draft.txt notes.txt')
     t.pump(0.3)
-    res.append(("Debian's own default .bashrc", 'overwrites 1 file' in t.text()))
+    res.append(("the system's own default .bashrc", 'overwrites 1 file' in t.text()))
     t.close()
 print(name, '|', sum(b for _, b in res), 'of', len(res), 'setups pass', [a for a, b in res if not b])
 sys.exit(not all(b for _, b in res))

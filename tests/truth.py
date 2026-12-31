@@ -7,14 +7,15 @@ Makes up random commands in scratch folders, asks for the preview, really runs e
     python3 tests/truth.py 1000 --image bashowl-test:13               inside a throwaway container (podman or docker)
     python3 tests/truth.py 1000 --image bashowl-test:13 --removals    also rm, find -delete and git clean
 
-bashowl-test:12, :13 and :testing are Debian with git and sudo. They are built here from tests/Dockerfile, which needs
-the network the first time. Any other image with bash works too, but without git in it the git commands are left out.
+bashowl-test:12, :13 and :testing are Debian with git and sudo, and there are :ubuntu-22.04, :ubuntu-24.04 and :fedora.
+They are built here from tests/Dockerfile, which needs the network the first time. Any other image with bash works too, but without git in it the git commands are left out.
 
 Commands that delete files run only inside a container. It has no network, and it can see nothing of this
 computer except one new folder under /tmp and the plugin, which it cannot change.
 """
 
 import argparse, atexit, collections, concurrent.futures, hashlib, os, random, re, shutil, stat, subprocess, sys, tempfile
+import images
 
 ap = argparse.ArgumentParser(formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
 ap.add_argument('count', type=int)
@@ -43,14 +44,7 @@ if A.image:
     )
     name = os.path.basename(TOP).lower().replace('_', '-')
     PLUGIN = '/opt/bashowl'
-    if OURS:
-        here = os.path.dirname(os.path.abspath(__file__))
-        args = [f'--build-arg=VERSION={A.image.split(":")[1]}', f'--build-arg=WHO={USER}']
-        if subprocess.run(
-            [tool, 'build', '-q', '--network=host', *args, '-t', A.image, '-f', here + '/Dockerfile', here],
-            stdout=subprocess.DEVNULL,
-        ).returncode:
-            sys.exit(f'Could not build {A.image} from tests/Dockerfile. It needs to reach deb.debian.org.')
+    images.build(tool, A.image)
     keep = ['--userns=keep-id'] if tool.endswith('podman') else []
     subprocess.run(
         [
@@ -153,6 +147,8 @@ def tree(d, full=False):  # full: every file is there and nothing is locked, for
             open(f'{d}/{p}', 'w').close()
         for p in ('src', 'empty', 'b.log', 'link'):
             os.symlink('../' + p, f'{d}/other/{p}')
+        os.symlink('nowhere', d + '/lost')  # links that lead nowhere
+        os.symlink('no/where', d + '/other/lost')
         os.close(os.open(d + '/closed', os.O_CREAT, 0))
         return
     if R.random() < 0.3:
@@ -168,6 +164,8 @@ def tree(d, full=False):  # full: every file is there and nothing is locked, for
     for name, to in (('link.txt', 'notes.txt'), ('link', 'src'), ('chain', 'link.txt')):
         if R.random() < 0.4 and os.path.lexists(f'{d}/{to}'):
             os.symlink(to, f'{d}/{name}')
+    if R.random() < 0.3:
+        os.symlink('nowhere', d + '/lost')
     if R.random() < 0.3 and os.path.exists(d + '/b.log'):
         os.link(d + '/b.log', d + '/hard.log')
     if R.random() < 0.3:  # the names from outside again, as other files, folders and links
@@ -176,6 +174,7 @@ def tree(d, full=False):  # full: every file is there and nothing is locked, for
             with open(f'{d}/other/{p}', 'w') as f:
                 f.write(f'other {p}\n')
         os.symlink('../src', d + '/other/src')
+        os.symlink('no/where', d + '/other/lost')
 
 
 def snap(d):
@@ -280,6 +279,7 @@ def related():  # names that have something to do with each other: the same file
             [spell('notes.txt'), R.choice(['link.txt', 'chain', 'docs/notes.txt', '*.txt'])],
             [spell('b.log'), 'hard.log'],
             [spell('src'), 'link'],
+            [spell('lost'), R.choice(['lost', 'other/lost', 'notes.txt'])],
         ]
     )
     R.shuffle(pair)
@@ -535,6 +535,12 @@ KNOWN = {
         'mv -i src/inc other/docs docs',
         'mv -i a.log src/a.log docs',
         'mv a.log b.log src docs',
+        'mv other/lost other || cp a.log new.txt',
+        'mv other/lost ./other/lost',
+        'mv -i lost src/../lost',
+        'mv -n lost lost',
+        'mv a.log other/lost other || cp b.log new.txt',
+        'mv lost other && cp a.log new.txt',
     ],
     'cp': [
         'cp -r docs/* docs src/',
@@ -589,6 +595,9 @@ KNOWN = {
         'cp -ri docs other',
         'cp -i a.log a.log',
         'cp -i a.log src/a.log docs',
+        'cp lost new || cp a.log new.txt',
+        'cp lost a.log docs || cp b.log new.txt',
+        'cp -d lost new && cp a.log new.txt',
     ],
     'sed': [
         'sed -i 1d a.log b.log',

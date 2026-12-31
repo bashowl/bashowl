@@ -22,7 +22,8 @@ curl -LO https://raw.githubusercontent.com/bashowl/bashowl/main/docs/try-bashowl
 bash try-bashowl.sh
 ```
 
-You need Linux with bash 5 or newer. It is tested on Debian 12, Debian 13, Debian testing and Ubuntu 24.04.
+You need Linux with bash 5 or newer. It is tested on Debian 12, Debian 13, Debian testing, Ubuntu 22.04,
+Ubuntu 24.04 and Fedora 45.
 There is also [a page with a demo](https://bashowl.github.io/bashowl/) that runs in your browser.
 
 To keep it, run `bash try-bashowl.sh --install` and follow the one line it prints. On Debian you can also build a package
@@ -62,17 +63,20 @@ Results for version 0.0, leaving out commands that delete files:
 | Ubuntu 24.04 | 5.2.21 | 2,588 | 2,588 | 412 |
 
 Some files in the scratch folders are read-only, as in real life, and the commands run as an ordinary user. The Debian runs
-happen in containers. In this table those had no git, so its git previews are from Ubuntu only. The tests now use Debian images with
+happen in containers. In this table those had no git, so its git previews are from Ubuntu only. The tests now use images with
 git, made from `tests/Dockerfile`, and compare the git previews there too.
 
-Commands that delete files run only inside containers, with `make check-debian`. Three runs in a row, with the code as it is now.
+Commands that delete files run only inside containers, with `make check-debian` and `make check-others`. Three runs in a row, with the code as it is now.
 About a quarter of these commands come from the fixed list of old mistakes, and the rest are random:
 
 | System | `rm` | `find -delete` | `git clean` | Exactly right |
 |---|---|---|---|---|
-| Debian 12 | 648 | 284 | 140 | all 1,072 |
-| Debian 13 | 612 | 273 | 125 | all 1,010 |
-| Debian testing | 624 | 271 | 161 | all 1,056 |
+| Debian 12 | 605 | 284 | 147 | all 1,036 |
+| Debian 13 | 653 | 265 | 149 | all 1,067 |
+| Debian testing | 618 | 247 | 138 | all 1,003 |
+| Ubuntu 22.04 | 613 | 275 | 141 | all 1,029 |
+| Ubuntu 24.04 | 569 | 279 | 146 | all 994 |
+| Fedora 45 | 606 | 263 | 124 | all 993 |
 
 ## Known limits
 

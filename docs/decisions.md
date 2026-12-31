@@ -43,3 +43,6 @@ One line for each choice, newest last.
 - `rm -r link/` shows what is behind the link as deleted, because rm empties that folder before it fails on the link itself. With other names next to it there is no preview.
 - For `git clean` the preview asks git itself, with every `-f` it was given: `-n` still wins, and the second `-f` decides whether other repositories go too.
 - In the random tests, `git clean` runs in a folder with another repository in it, with names git has to quote and files it ignores, and sometimes with clean.requireForce off.
+- tests/images.py has the names of all test images and builds them, so that every test knows the same ones. Fedora means the newest one, because each is only supported for about a year.
+- Ubuntu and Fedora have their own `make check-others`, so that `make check-debian` keeps meaning the systems Debian's own package has to work on.
+- tests/empty.py uses the test images too, because Fedora's plain image has no `setpriv` to become an ordinary user with.

@@ -3,7 +3,7 @@
 Every line is typed into a real bash in a new container, where bashowl is loaded from the startup file. The rows on the
 screen must be the expected ones. Then the test presses Enter, and looks at what is really gone.
 
-    python3 tests/empty.py                          Debian 12, 13 and testing (needs podman or docker, and pyte)
+    python3 tests/empty.py                          Debian, Ubuntu and Fedora (needs podman or docker, and pyte)
     python3 tests/empty.py debian:13                one system
 
 These commands delete whole systems, so nothing of this computer is inside the containers: the plugin is copied in, not
@@ -12,6 +12,7 @@ shared, and there is no network.
 
 import concurrent.futures, fcntl, os, pty, shutil, struct, subprocess, sys, termios
 import pyte
+import images
 from live import SRC, T
 
 TOOL = shutil.which('docker' if not os.getuid() else 'podman') or shutil.which('docker') or sys.exit('This needs podman or docker.')
@@ -95,6 +96,8 @@ def rows(t, line):
 
 
 def one(image, user, line, want, stays):
+    if 'fedora' in image:  # it has one more folder there, before the others
+        want = [w.replace('folders: /boot', 'folders: /afs /boot') for w in want]
     t = Box(image, user)
     try:
         if t.wait(lambda x: x.endswith('>'), 20) is None:
@@ -118,7 +121,8 @@ def one(image, user, line, want, stays):
 if __name__ == '__main__':
     bad = 0
     with concurrent.futures.ProcessPoolExecutor(4) as pool:
-        for image in sys.argv[1:] or ['debian:12', 'debian:13', 'debian:testing']:
+        for image in sys.argv[1:] or [f'bashowl-test:{v}' for v in images.DEBIAN + images.OTHERS]:
+            images.build(TOOL, image)
             todo = [(u, *c) for u, cases in CASES.items() for c in cases]
             done = list(zip(todo, pool.map(one, [image] * len(todo), *zip(*todo))))
             miss = [d for d in done if d[1]]

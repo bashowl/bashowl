@@ -625,6 +625,7 @@ _owl_place() { # cp|mv : works out where each source lands
     if [[ $verb == cp && ! $rec && -d $s ]] && { [[ $dir || $s == */ ]] || ! _owl_has d; }; then
       _owl_fails "$s is a folder, so cp skips it without -r"; continue
     fi
+    if [[ $verb == cp && ! -e $s && ! $rec ]] && ! _owl_has d; then _owl_fails "$s is a broken link, so cp cannot copy it"; continue; fi
     if [[ ${seen[$t]} ]]; then                                           # an earlier name already landed here
       f=${seen[$t]}; _owl_once "$s" "$f" || return
       if (( ${#reply[@]} == 1 )); then
@@ -641,6 +642,10 @@ _owl_place() { # cp|mv : works out where each source lands
         _owl_leaves "$t exists"; continue
       fi
       _owl_same || { [[ $why ]] && return; [[ $inter && $verb == mv && $s == */ && -L $bare ]] && asks=1; _owl_fails "$s and $t are the same file"; continue; }
+    fi
+    if [[ $verb == mv && ! $keep && ! -e $s && -L $t ]]; then              # a broken link, which -ef knows nothing about
+      _owl_once "$s" "$t" || return
+      (( ${#reply[@]} == 1 )) && { _owl_fails "$s and $t are the same file"; continue; }
     fi
     [[ $inter && ( -e $t || -L $t ) && ( $verb == mv || ! $dir ) ]] && asks=1
     if [[ $dir ]]; then
@@ -860,6 +865,7 @@ _owl_sed() {
     if [[ $suffix ]]; then b=$f$suffix; if [[ -d $b ]]; then why="$b is a folder"; return; elif [[ -e $b ]]; then over+=("$b"); else make+=("$b"); fi; fi
     [[ -L $f ]] && { note+=("$f is a link; sed -i replaces it with a real file"); over+=("$f"); continue; }
     (( $(stat -c %s -- "$f") > 2000000 )) && { why="$f is too big to preview"; return; }
+    type -P diff >/dev/null || { why="this needs diff, from the diffutils package"; return; }
     readarray -t d < <(diff --text --old-line-format='<%L' --new-line-format='>%L' --unchanged-line-format= -- "$f" <(sed --sandbox "${opts[@]}" -- "$f" 2>/dev/null))
     n=0
     for l in "${d[@]}"; do

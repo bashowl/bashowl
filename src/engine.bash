@@ -163,33 +163,59 @@ _owl_empties() { # folder : is it empty once the names in todo are gone? rm work
 }
 
 _owl_place() { # cp|mv : works out where each source lands
-  local verb=$1 n=${#args[@]} s t f d dest rec= keep= into= src; local -A seen=()
+  local verb=$1 n=${#args[@]} s bare t f d p dest real dir skip rec= keep= into= src keys=(); local -A seen=() copied=()
   (( n < 2 )) && return
   dest=${args[n-1]}; src=("${args[@]:0:n-1}")
   _owl_has '[rRa]' recursive && rec=1; _owl_has '' archive && rec=1; _owl_has n no-clobber && keep=1; [[ -d $dest ]] && into=1
   if [[ ! $into && ( ${#src[@]} -gt 1 || $dest == */ ) ]]; then
-    if [[ ${#src[@]} -eq 1 && -d ${src[0]} && ( $verb == mv || $rec ) ]]; then dest=${dest%/}; else _owl_fails "$dest is not a folder, so $verb will refuse"; return; fi
+    if [[ ${#src[@]} -eq 1 && -d ${src[0]} && ! -L ${src[0]} && ( $verb == mv || $rec ) ]]; then dest=${dest%/}; else _owl_fails "$dest is not a folder, so $verb will refuse"; return; fi
   fi
   if [[ ! $into && $dest == */* && ! -d ${dest%/*}/ ]]; then _owl_fails "there is no folder ${dest%/*}, so $verb will refuse"; return; fi
   for s in "${src[@]}"; do
     [[ -e $s || -L $s ]] || { _owl_missing "$s"; continue; }
-    [[ ${s%/} == . || ${s%/} == .. || $s == */. || $s == */.. || $s == */./ || $s == */../ ]] && { why="copying or moving $s is not covered yet"; return; }
-    for f in "${moved[@]}"; do [[ $s == "${f%/}"/* || $f == "${s%/}"/* ]] && { why="$s overlaps with something that moves first"; return; }; done
-    t=$dest; if [[ $into ]]; then f=${s%/}; t=${dest%/}/${f##*/}; fi
-    if [[ -e $t && $s -ef $t ]]; then _owl_fails "$s and $t are the same file"; continue; fi
-    if [[ ${seen[$t]} ]]; then _owl_fails "two sources share the name ${t##*/}, so $verb will refuse the second"; continue; fi; seen[$t]=1
-    if [[ -d $s && ! -L ${s%/} ]]; then
-      if [[ "$(realpath -m -- "$t")/" == "$(realpath -m -- "$s")"/* ]]; then
-        [[ $verb == cp && $rec ]] && { why="this copies a folder into itself"; return; }
+    bare=${s%"${s##*[!/]}"}                                              # without slashes at the end
+    [[ $bare == . || $bare == .. || $bare == */. || $bare == */.. ]] && { why="copying or moving $s is not covered yet"; return; }
+    for f in "${moved[@]}"; do [[ $s == "${f%/}"/* || $f == "$bare"/* ]] && { why="$s overlaps with something that moves first"; return; }; done
+    for f in "${copied[@]}"; do [[ $s == "${f%/}"/* ]] && { why="$s is inside $f, which changes first"; return; }; done
+    t=$dest; if [[ $into ]]; then t=${dest%/}/${bare##*/}; fi
+    dir=; [[ -d $s && ! -L $bare ]] && dir=1
+    if [[ $verb == cp && ! $rec && -d $s ]] && { [[ $dir || $s == */ ]] || ! _owl_has d; }; then
+      _owl_fails "$s is a folder, so cp skips it without -r"; continue
+    fi
+    if [[ ${seen[$t]} ]]; then                                           # an earlier name already landed here
+      f=${seen[$t]}; _owl_once "$s" "$f" || return
+      if (( ${#reply[@]} == 1 )); then
+        [[ $verb == cp && ! $dir && $s != "$f" && ( $s == */* && -L ${s%/*} || $f == */* && -L ${f%/*} ) ]] && { why="$s is $f again, through a link"; return; }
+        if [[ $verb == cp ]]; then note+=("$s comes up twice, so cp copies it once"); else _owl_fails "$s has moved already, so mv cannot find it"; fi
+      elif [[ $keep && ( $verb == mv || ! $dir ) ]]; then _owl_leaves "$t exists by then"
+      elif [[ $dir && -d $f && ! -L $f ]]; then why="two folders would both become $t"; return
+      else _owl_fails "two sources share the name ${t##*/}, so $verb will refuse the second"; fi
+      continue
+    fi
+    if [[ -e $t && $s -ef $t ]]; then
+      if [[ $keep && ! ( $verb == cp && $dir && -L $t ) ]]; then
+        [[ $verb == cp && $dir && $n -gt 2 ]] && { why="copying $s onto itself is not covered yet"; return; }
+        _owl_leaves "$t exists"; continue
+      fi
+      _owl_same || { [[ $why ]] && return; _owl_fails "$s and $t are the same file"; continue; }
+    fi
+    if [[ $dir ]]; then
+      real=$(realpath -m -- "$s"); p="a file"; [[ -L $t ]] && p="a link"
+      if [[ "$(realpath -m -- "$t")/" == "$real"/* && ! -L $t ]]; then
+        [[ $verb == cp ]] && { why="this copies a folder into itself"; return; }
         [[ $verb == mv ]] && { _owl_fails "$s cannot go inside itself, so mv will refuse"; continue; }
       fi
       if [[ $verb == cp ]]; then
-        [[ $rec ]] || { _owl_fails "$s is a folder, so cp skips it without -r"; continue; }
-        [[ -e $t && ! -d $t ]] && { _owl_fails "$t is a file, so cp will refuse"; continue; }
-        _owl_under "$s"
+        [[ -L $t || -e $t && ! -d $t ]] && { _owl_fails "$t is $p, so cp will refuse"; continue; }
+        p=$s skip=; [[ $p == -* ]] && p=./$p; _owl_under "$p"
         for f in "${found[@]}"; do
+          [[ $skip && $f == "$skip"/* ]] && continue
+          d=${f#"$p"}; d=${d#"${d%%[!/]*}"}
+          if [[ $d && ${kind[$f]} == d && ${copied[$real/$d]} ]]; then       # cp copies a folder it was given by name only once
+            _owl_fails "$f was already copied to ${copied[$real/$d]}, so cp refuses to copy it again"; skip=$f; continue
+          fi
           [[ -r $f || -L $f ]] || { why="you may not read $f"; return; }
-          d=${f#"$s"}; d=${t%/}/${d#/}; d=${d%/}
+          d=${t%/}/$d; d=${d%/}
           if [[ ${kind[$f]} == d ]]; then
             if [[ ! -e $d ]]; then make+=("$d"); kind[$d]=d; elif [[ ! -d $d ]]; then why="a file is in the way of a folder"; return; fi
           elif [[ -d $d && ! -L $d ]]; then why="a folder is in the way of a file"; return
@@ -197,24 +223,32 @@ _owl_place() { # cp|mv : works out where each source lands
           elif [[ -e $d ]]; then [[ $keep ]] || over+=("$d")
           else make+=("$d"); fi
         done
+        copied[$real]=$t
       else
-        [[ -e $t && ! -d $t ]] && { _owl_fails "$t is a file, so mv will refuse to replace it with a folder"; continue; }
-        [[ -e $t && $keep ]] && { note+=("$t exists, so -n leaves it alone"); continue; }
+        [[ $keep && ( -e $t || -L $t ) ]] && { _owl_leaves "$t exists"; continue; }
+        [[ -L $t || -e $t && ! -d $t ]] && { _owl_fails "$t is $p, so mv will refuse to replace it with a folder"; continue; }
         [[ -e $t ]] && ! _owl_empty "$t" && { _owl_fails "$t already exists and is not empty, so mv will refuse"; continue; }
         moved+=("$s" "$t")
       fi
     elif [[ $s == */ ]]; then why="$s is a link with a slash at the end"; return
-    elif [[ -d $t && ! -L $t ]]; then _owl_fails "$t is a folder, so $verb will refuse"
+    elif [[ $keep && ( -e $t || -L $t ) ]]; then _owl_leaves "$t exists"; continue
+    elif [[ -d $t && ! -L $t ]]; then _owl_fails "$t is a folder, so $verb will refuse"; continue
     elif [[ -e $t || -L $t ]]; then
-      if [[ $keep ]]; then note+=("$t exists, so -n leaves it alone")
-      elif [[ $verb == mv ]]; then over+=("$t"); moved+=("$s" "$t")
+      if [[ $verb == mv ]]; then over+=("$t"); moved+=("$s" "$t")
       elif [[ -L $t && ( ! -e $t || -L $s ) ]]; then why="$t is a link"; return
-      else [[ -L $t ]] && { note+=("$t is a link, so the file it points to changes"); t=$(realpath -- "$t"); t=${t#"$PWD"/}; }; over+=("$t"); fi
+      else p=$t; [[ -L $t ]] && { note+=("$t is a link, so the file it points to changes"); p=$(realpath -- "$t"); p=${p#"$PWD"/}; }; over+=("$p"); fi
     elif [[ $verb == mv ]]; then moved+=("$s" "$t")
     else make+=("$t"); fi
     [[ $verb == cp && ! -d $s && ! -r $s && ! -L $s ]] && { why="you may not read $s"; return; }
+    seen[$t]=$s
   done
   _owl_has i interactive && note+=("it will ask before overwriting")
+}
+_owl_leaves() { note+=("$1, so -n leaves it alone"); [[ $last == fail ]] || last=maybe; }    # coreutils 9.2 to 9.4 call this an error
+_owl_same() { # s and t lead to the same file: does mv or cp go on anyway? It can, when one of them is only a link to it
+  _owl_once "$s" "$t" && (( ${#reply[@]} == 2 )) || return
+  if [[ $verb == cp ]]; then [[ -L $s && -L $t ]] && { [[ $rec ]] || _owl_has d; }
+  else [[ -L $t || -L $bare && ! -d $t && "$(realpath -- "$s")" != "$(realpath -- "$t")" ]]; fi
 }
 _owl_mv() { _owl_words "$@" && _owl_only fivn '--force|--interactive|--verbose|--no-clobber' 'btTuSZ' && _owl_place mv; }
 _owl_cp() { _owl_words "$@" && _owl_only firRapvnd '--force|--interactive|--recursive|--archive|--verbose|--no-clobber|--preserve' 'bHlLPstTuSxZ' && _owl_place cp; }

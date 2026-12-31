@@ -1,6 +1,7 @@
 # make            build the plugin (needs only gcc; no bash headers)
 # make check      compare 1,000 previews with what the commands really do, in scratch folders under /tmp
 # make check-debian   the same inside Debian 12, 13 and testing with git and sudo, and with commands that delete files (podman or docker)
+# make check-typing   type into a real bash inside the same three systems (add -j9 -O to run them all at once: 3 minutes)
 # make try        build docs/try-bashowl.sh, the one file people can try without installing
 # make install    install under /usr/local (change with PREFIX=)
 # make deb        build a Debian package for this machine
@@ -22,6 +23,11 @@ check: all
 
 check-debian: all
 	for v in 12 13 testing; do python3 tests/truth.py 1000 --image bashowl-test:$$v --removals || exit 1; done
+
+TYPING := $(foreach v,12 13 testing,live.$v setups.$v mirror.$v)
+check-typing: $(TYPING)
+$(TYPING): all
+	python3 tests/$(basename $@).py $(if $(filter mirror.%,$@),900 1) --image bashowl-test:$(patsubst .%,%,$(suffix $@))
 
 try: docs/try-bashowl.sh
 
@@ -45,4 +51,4 @@ deb: all
 	cd $(STAGE) && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums
 	dpkg-deb --root-owner-group -Zxz --build $(STAGE) build/
 
-.PHONY: all check check-debian try install deb
+.PHONY: all check check-debian check-typing $(TYPING) try install deb

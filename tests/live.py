@@ -1,16 +1,52 @@
 """Types into a real interactive bash, one key at a time, and watches the screen.
 
     python3 tests/live.py                on this computer
+    python3 tests/live.py --image bashowl-test:13    inside a throwaway Debian (podman or docker)
     sudo python3 tests/live.py FOLDER    inside an unpacked Debian system, with chroot
 
 Every run gets a new folder under /tmp. Nothing here deletes files.
+With --image the whole test runs in the container, as an ordinary user and without network. It sees src/ and tests/ and
+can't change them. bashowl-test:12, :13 and :testing are built here from tests/Dockerfile.
 """
 
 import os, pty, select, time, sys, fcntl, termios, struct, hashlib, subprocess, shutil, tempfile, statistics as st
-import pyte
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
 OWN = {}
+
+
+def contain():
+    """With --image NAME on the command line: run this same test inside a new container instead, and end as it ends."""
+    if '--image' not in sys.argv:
+        return
+    at = sys.argv.index('--image')
+    image = (sys.argv[at + 1 :] or sys.exit('--image needs a name, such as bashowl-test:13'))[0]
+    root = not os.getuid()  # a test that root starts goes on as "nobody", as in truth.py
+    user, group = (65534, 65534) if root else (os.getuid(), os.getgid())
+    tool = shutil.which('docker' if root else 'podman') or shutil.which('docker') or sys.exit('This needs podman or docker.')
+    if not os.path.exists(SRC + '/bashowl.so'):
+        sys.exit('Build the plugin first: make')
+    here = os.path.dirname(os.path.abspath(__file__))
+    if image.startswith('bashowl-test:'):
+        args = [f'--build-arg=VERSION={image.split(":")[1]}', f'--build-arg=WHO={user}']
+        build = [tool, 'build', '-q', '--network=host', *args, '-t', image, '-f', here + '/Dockerfile', here]
+        if subprocess.run(build, stdout=subprocess.DEVNULL).returncode:
+            sys.exit(f'Could not build {image} from tests/Dockerfile. It needs to reach deb.debian.org.')
+    keep = ['--userns=keep-id'] if tool.endswith('podman') else []
+    see = [x for d in (SRC, here) for x in ('-v', f'{d}:/opt/bashowl/{os.path.basename(d)}:ro,z')]
+    run = [tool, 'run', '--rm', '--init', '--network', 'none', '--user', f'{user}:{group}', *keep, *see, image]
+    test = ['python3', '-B', '/opt/bashowl/tests/' + os.path.basename(sys.argv[0]), *sys.argv[1:at], *sys.argv[at + 2 :]]
+    sys.exit(subprocess.run(run + test).returncode)
+
+
+contain()
+import pyte  # after contain(), because with --image only the container needs it
+
+
+def system(deb):
+    """The name of the system under test, for the results."""
+    lines = open(deb + '/etc/os-release').read().split('\n')
+    return next(l.split('=')[1].strip('"') for l in lines if l.startswith('PRETTY_NAME='))
 
 
 def own(deb=''):
@@ -156,7 +192,8 @@ if __name__ == '__main__':
     deb = sys.argv[1] if len(sys.argv) > 1 else ''
     D = setup(deb)
     C = D[len(deb) :]
-    name = os.path.basename(deb) or 'ubuntu'
+    name = system(deb)
+    bad = []  # what went wrong; the test fails if anything did
     sig = lambda: hashlib.md5(
         b''.join(
             p.encode() + (open(p, 'rb').read() if os.path.isfile(p) else b'')
@@ -210,6 +247,7 @@ if __name__ == '__main__':
         lat.append(ms)
         t.clear()
         if ms is None:
+            bad.append(c)
             print('NOT SHOWN', c, '|', t.text())
     lat = sorted(x for x in lat if x)
     print(
@@ -266,14 +304,16 @@ if __name__ == '__main__':
         t.type(c, 0.004)
         t.pump(0.12)
         t.clear()
+    changed, alive = sig() != before, t.wait(lambda x: 'project $' in x) is not None
+    bad += ['files changed'] * changed + ['the shell died'] * (not alive)
     print(
         name,
         '| commands typed but never entered:',
         len(nasty),
         '| files changed:',
-        sig() != before,
+        changed,
         '| shell still alive:',
-        t.wait(lambda x: 'project $' in x) is not None,
+        alive,
     )
     ok = []
     t.type('mv draft.txt notes.txt')
@@ -444,6 +484,7 @@ if __name__ == '__main__':
     q.close()
     t.close()
     print(name, '|', sum(b for _, b in ok), 'of', len(ok), 'everyday checks pass', [a for a, b in ok if not b])
+    bad += [a for a, b in ok if not b]
     B = os.path.dirname(D) + '/big'
     os.makedirs(B)
     subprocess.run(
@@ -462,3 +503,4 @@ if __name__ == '__main__':
         [l for l in t.lines() if 'permissions' in l],
     )
     t.close()
+    sys.exit(bool(bad) or ms is None)

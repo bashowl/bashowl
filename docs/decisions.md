@@ -23,3 +23,5 @@ One line for each choice, newest last.
 - `cp -r` with two different folders of the same name gets no preview: cp merges them, and which file wins depends on the order.
 - `mv` and `cp` compare names by their real folder and last part, because that is how they decide whether two names are the same file.
 - When `-n` makes `mv` or `cp` leave a file alone, what follows `&&` gets no preview: coreutils 9.2 to 9.4 end with an error there, other versions don't.
+- With `--image`, a typing test runs whole inside the container, Python and screen included, because it makes files and looks at processes next to the shell it types into.
+- The typing tests end with an error when something is wrong, so that `make` and GitHub can notice. Before, they only printed it.

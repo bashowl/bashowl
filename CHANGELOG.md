@@ -13,8 +13,17 @@ Wrong previews that are fixed:
 - `dd` from a file you may not read stops before it writes anything. The preview showed the other file as created or replaced.
 - `rm`, `chmod` and `tee` count a file once, also when it comes up twice as `a.log ./a.log`.
 
+When rm asks:
+
+- `rm` says when it will ask about a read-only file, and how many there are. It knows when rm won't ask: with `-f`, with `sudo`,
+  as root, and when its input isn't a terminal, as in `ls | rm a.log`.
+- "it will ask before deleting" could fall off the end when several names had mistakes. It now comes first.
+- `echo hi |& rm a.log` was read as two separate commands.
+
 New "no preview" answers, where the answer isn't clear:
 
+- `rm -r` with a folder you may not look inside. The preview showed it as deleted, but rm mostly fails there.
+- `0<&-` and the like. The preview took them for file names.
 - `sed -i` with the same file twice, or with a file that is also the backup of another.
 - `find -delete` with `-quit`, `-links`, `-L`, folders inside each other, or some mixes with `-empty`, `-xtype` or `-writable`.
 - `chmod -h`, which Debian testing has. The preview took `-h` for the permissions to set.

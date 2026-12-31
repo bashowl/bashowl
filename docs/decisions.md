@@ -20,3 +20,6 @@ One line for each choice, newest last.
 - "$x is empty here" also stands above "no preview", because that is when an ordinary user would miss it: `rm -rf $x/*` reaches files that belong to root.
 - For `rm -rf /` the preview says both that it is your entire system and that rm refuses it, so that the warning stays when a variable is empty.
 - tests/empty.py copies the plugin into its containers instead of sharing the folder, because its commands delete the whole system as root.
+- When rm asks about read-only files follows what it does on Debian 12, 13 and testing: you may not write to the file, rm isn't root, there is no `-f`, and its input is a terminal. tests/asks.py checks each of these against the real rm.
+- `rm -r` with a folder you may not read gets no preview: it depends on what is inside, and Debian 12 and 13 ask different questions there.
+- Past the 5,000 files we count, the row says that rm may ask about others, because we haven't looked at them.

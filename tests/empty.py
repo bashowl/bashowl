@@ -72,10 +72,10 @@ exec setpriv --reuid me --regid me --clear-groups bash -i
 class Box(T):
     """The terminal from live.py, with a new container in it."""
 
-    def __init__(s, image, user):
+    def __init__(s, image, user, start=START):
         s.screen = pyte.Screen(130, 40)
         s.stream = pyte.ByteStream(s.screen)
-        make = [TOOL, 'create', '-it', '--rm', '--network', 'none', image, 'bash', '-c', START, 'x', user]
+        make = [TOOL, 'create', '-it', '--rm', '--network', 'none', image, 'bash', '-c', start, 'x', user]
         s.box = subprocess.run(make, check=True, capture_output=True, text=True).stdout.strip()
         subprocess.run([TOOL, 'cp', '-q', SRC, s.box + ':/opt/bashowl'], check=True)
         s.pid, s.fd = pty.fork()

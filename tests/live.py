@@ -150,13 +150,13 @@ class T:
 
     def close(s):
         try:
-            os.close(s.fd)
-        except OSError:
-            pass
-        try:
-            os.kill(s.pid, 9)
+            os.kill(s.pid, 9)  # before the terminal goes, or bash has time to run an EXIT trap
             os.waitpid(s.pid, 0)
         except Exception:
+            pass
+        try:
+            os.close(s.fd)
+        except OSError:
             pass
 
 

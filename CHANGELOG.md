@@ -50,6 +50,7 @@ In your shell:
 
 - Pressing Tab twice where a command goes listed 38 inner functions of bashowl, such as `_owl_rm`. `set` and `declare -F` did too. They
   are gone. The only name it adds is the command `bashowl`.
+- With `set -k`, no preview came at all, without a reason. It now says "no preview: set -k is on".
 
 ## 0.0
 

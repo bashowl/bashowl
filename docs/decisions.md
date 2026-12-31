@@ -17,3 +17,6 @@ One line for each choice, newest last.
 - The test images are built on the computer that runs the tests, from tests/Dockerfile. Nothing has to be published or trusted, and no account is needed.
 - `tests/truth.py --image bashowl-test:13` builds its image by itself, and stops if git is missing or an ordinary user can't use sudo there. A check that was left out must not look like one that passed.
 - In the test images every user may use sudo without a password, because the tests run under whatever user id the person has.
+- "$x is empty here" also stands above "no preview", because that is when an ordinary user would miss it: `rm -rf $x/*` reaches files that belong to root.
+- For `rm -rf /` the preview says both that it is your entire system and that rm refuses it, so that the warning stays when a variable is empty.
+- tests/empty.py copies the plugin into its containers instead of sharing the folder, because its commands delete the whole system as root.

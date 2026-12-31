@@ -105,6 +105,7 @@ const Preview = (() => {
   function expand(word, f, st) {
     const raw = word.map((x) => x[0]).join(''),
       chars = [];
+    let blank = '';
     for (let i = 0; i < word.length; i++) {
       const [c, q] = word[i];
       if ((q < 2 && c === '`') || (q < 2 && c === '$' && word[i + 1] && word[i + 1][0] === '(')) {
@@ -114,10 +115,11 @@ const Preview = (() => {
       if (q < 2 && c === '$' && word[i + 1] && /[A-Za-z_]/.test(word[i + 1][0])) {
         let n = '';
         while (word[i + 1] && /\w/.test(word[i + 1][0])) n += word[++i][0];
-        if (!VARS[n]) st.empty = st.empty || '$' + n;
+        if (!VARS[n]) blank = '$' + n;
         for (const x of VARS[n] || '') chars.push([x, q]);
       } else chars.push([c, q]);
     }
+    st.empty = st.empty || blank;
     const text = chars.map((x) => x[0]).join('');
     if (!text && !word.some((x) => x[1])) return [];
     if (!chars.some(([c, q]) => !q && '*?['.includes(c))) return [text];
@@ -199,7 +201,7 @@ const Preview = (() => {
       else args.push(a);
     const has = (x, long) =>
       flags.some((g) => (g.startsWith('--') ? long && g === '--' + long : new RegExp('^-.*[' + x + ']').test(g)));
-    const missing = (p) => st.note.push(/[*?[]/.test(p) ? `nothing matches ${p}` : `${p} does not exist`);
+    const missing = (p) => st.note.push(!p ? 'an empty name does not exist' : /[*?[]/.test(p) ? `nothing matches ${p}` : `${p} does not exist`);
     const allow = (letters) => {
       const bad = flags.find((g) => g.startsWith('--') || new RegExp('[^' + letters + ']').test(g.slice(1)));
       if (bad) st.why = `${bad} is not part of this demo`;
@@ -209,8 +211,14 @@ const Preview = (() => {
     if (cmd === 'rm' && args.length && allow('rRfiv')) {
       const seen = new Set();
       for (const p of args) {
-        const e = at(f, p);
-        if (['.', '..'].includes(p.replace(/\/$/, ''))) st.note.push(`rm refuses to delete ${p}`);
+        const e = p && at(f, p);
+        if (/^\/+$/.test(p)) {
+          st.warn.push('this is your entire system');
+          st.note.push(has('rR') ? `rm refuses to delete ${p} itself` : `${p} is a folder, so rm skips it without -r`);
+        } else if (p.startsWith('/')) {
+          st.why = 'this demo knows only the files in this folder';
+          return st;
+        } else if (['.', '..'].includes(p.replace(/\/$/, ''))) st.note.push(`rm refuses to delete ${p}`);
         else if (!e) {
           if (!has('f')) missing(p);
         } else if (e.dir && !has('rR')) st.note.push(`${p} is a folder, so rm skips it without -r`);
@@ -442,7 +450,7 @@ const Preview = (() => {
   /* The rows under the line: [colour, text], in the engine's order and words. r: red, g: green, y: yellow, d: dim, p: plain */
   function rows(st, f) {
     if (st.quiet) return [];
-    if (st.why) return [['d', 'no preview: ' + st.why]];
+    if (st.why) return [...(st.empty ? [['r', `${st.empty} is empty here`]] : []), ['d', 'no preview: ' + st.why]];
     const out = [],
       hurt = st.del.length + st.over.length + st.chg.length + st.moved.length + st.warn.length;
     if (st.empty && hurt) out.push(['r', `${st.empty} is empty here`]);

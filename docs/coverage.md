@@ -24,6 +24,7 @@ So no command that changes something is fully supported yet.
 - `mv notes.txt link.txt`, where `link.txt` is a link to `notes.txt`: the preview says they are the same file, as if nothing happens.
   mv replaces the link with the file.
 - `cp -r docs/* docs src/`, when `docs` has a folder in it: the preview shows the copy of that folder twice. cp refuses the second one.
+- `rm a.log < nofile`, and the same with other commands: the preview shows the command's work. bash can't open `nofile`, so nothing runs.
 
 When you find another, write it here, or better, fix it and add a line to `KNOWN` in tests/truth.py, so that every run tries it.
 
@@ -593,7 +594,7 @@ something. All of them show nothing today.
 | `return` | bash (built in) | 4 | yes |  |
 | `rev` | util-linux | 4 | yes |  |
 | `rgrep` | grep | 4 | yes |  |
-| `rm` | coreutils | 1 | partly | read-only files: it doesn't say that rm will ask |
+| `rm` | coreutils | 1 | partly | -r on a folder you may not read is declined, and so are shortened long options |
 | `rmail` | exim4-daemon-light * | 5 | no |  |
 | `rmdir` | coreutils | 1 | no |  |
 | `rmmod` | kmod | 3 | no |  |

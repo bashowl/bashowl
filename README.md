@@ -71,8 +71,8 @@ needs that check, on Debian too. `make check-debian` does it inside containers.
 ## Known limits
 
 - For a command it doesn't know, such as `sudo apt remove`, it shows nothing. So an empty screen does not mean the command is harmless.
-- There may be wrong previews nobody has found yet. [docs/coverage.md](docs/coverage.md) lists the ones we know of, none today, and
-  every command with what works.
+- There may be wrong previews nobody has found yet. [docs/coverage.md](docs/coverage.md) lists the ones we know of, and every
+  command with what works.
 - Not covered yet: loops, `if`, brackets, here-documents, and options such as `cp -u` and `mv -b`.
 - In `a && b`, both parts are judged on your files as they are now.
 - It stops counting at 5,000 files and says "at least".

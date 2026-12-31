@@ -66,8 +66,11 @@ out commands that delete files, so run `make check-debian` yourself and put what
 If your command deletes files or needs root, its test runs only inside a container. Install one (`sudo apt install podman`) and run:
 
 ```
-python3 tests/truth.py 1000 --image debian:13 --removals
+python3 tests/truth.py 1000 --image bashowl-test:13 --removals
 ```
+
+The first run makes that image from `tests/Dockerfile`: Debian 13 with git and sudo. It downloads them from Debian, so it takes a minute or
+two. `bashowl-test:12` and `bashowl-test:testing` work the same way. The tests need `git` on your computer too.
 
 The container has no network and sees nothing of your computer except one new folder.
 

@@ -1,6 +1,6 @@
 # make            build the plugin (needs only gcc; no bash headers)
 # make check      compare 1,000 previews with what the commands really do, in scratch folders under /tmp
-# make check-debian   the same inside Debian 12, 13 and testing, with commands that delete files (podman or docker)
+# make check-debian   the same inside Debian 12, 13 and testing with git and sudo, and with commands that delete files (podman or docker)
 # make try        build docs/try-bashowl.sh, the one file people can try without installing
 # make install    install under /usr/local (change with PREFIX=)
 # make deb        build a Debian package for this machine
@@ -21,7 +21,7 @@ check: all
 	python3 tests/truth.py 1000
 
 check-debian: all
-	for v in 12 13 testing; do python3 tests/truth.py 1000 --image debian:$$v --removals || exit 1; done
+	for v in 12 13 testing; do python3 tests/truth.py 1000 --image bashowl-test:$$v --removals || exit 1; done
 
 try: docs/try-bashowl.sh
 

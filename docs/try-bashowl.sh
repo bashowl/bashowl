@@ -634,11 +634,12 @@ _owl_place() { # cp|mv : works out where each source lands
     if [[ ${seen[$t]} ]]; then                                           # an earlier name already landed here
       f=${seen[$t]}; _owl_once "$s" "$f" || return
       if (( ${#reply[@]} == 1 )); then
-        [[ $verb == cp && ! $dir && $s != "$f" && ( $s == */* && -L ${s%/*} || $f == */* && -L ${f%/*} ) ]] && { why="$s is $f again, through a link"; return; }
+        p=${s%/*} d=${f%/*}; p=${p%"${p##*[!/]}"} d=${d%"${d##*[!/]}"}      # link//x is behind the link too
+        [[ $verb == cp && ! $dir && $s != "$f" && ( $s == */* && -L $p || $f == */* && -L $d ) ]] && { why="$s is $f again, through a link"; return; }
         if [[ $verb == cp ]]; then note+=("$s comes up twice, so cp copies it once"); else _owl_fails "$s has moved already, so mv cannot find it"; fi
       elif [[ $keep && ( $verb == mv || ! $dir ) ]]; then _owl_leaves "$t exists by then"
       elif [[ $dir && -d $f && ! -L $f ]]; then why="two folders would both become $t"; return
-      else [[ $inter && ! $dir ]] && asks=1; _owl_fails "two sources share the name ${t##*/}, so $verb will refuse the second"; fi
+      else [[ $inter && ( $verb == mv || ! $dir ) ]] && asks=1; _owl_fails "two sources share the name ${t##*/}, so $verb will refuse the second"; fi
       continue
     fi
     if [[ -e $t && $s -ef $t ]]; then
@@ -1024,15 +1025,16 @@ _owl_tee() { # something | tee [-a] file...
   local f t l=() keys=()
   for f in "${args[@]}"; do
     [[ $f == */?(.) && ! -d $f ]] && { _owl_fails "there is no folder ${f%/*}, so tee skips it"; continue; }
-    [[ -L $f ]] && { [[ -e $f ]] || { why="$f is a broken link"; return; }; f=$(realpath -- "$f"); f=${f#"$PWD"/}; }; l+=("$f")
+    [[ -L $f ]] && { [[ -e $f ]] || { why="$f is a broken link"; return; }; f=$(realpath -- "$f"); f=${f#"$PWD"/}; }
+    [[ $f != */* || -d ${f%/*}/ ]] || { _owl_fails "there is no folder ${f%/*}, so tee skips it"; continue; }
+    l+=("$f")
   done
   [[ $why ]] && return; _owl_once "${l[@]}" || return
   for t in "${reply[@]}"; do
     if [[ -c $t || -p $t || -b $t ]]; then continue                     # /dev/null and friends: nothing to lose
     elif [[ -d $t ]]; then _owl_fails "$t is a folder, so tee skips it"
     elif [[ -e $t ]]; then if _owl_has a append; then chg+=("$t"); what='the end of'; else over+=("$t"); fi
-    elif [[ $t != */* || -d ${t%/*}/ ]]; then make+=("$t")
-    else _owl_fails "there is no folder ${t%/*}, so tee skips it"; fi
+    else make+=("$t"); fi
   done
 }
 

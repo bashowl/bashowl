@@ -14,6 +14,7 @@ Wrong previews that are fixed:
 - `mv notes.txt link.txt`, where `link.txt` is a link to `notes.txt`, replaces the link. The preview said they are the same file.
 - `cp -r docs/* docs src/` copies a folder inside `docs` only once and refuses the second copy. The preview showed both.
 - `cp a.log a.log docs` copies the file once and is no error. The preview said cp refuses.
+- `cp -a link link// docs` is an error, because the second name means the folder behind the link. The preview said cp copies it once. It now says "no preview".
 - `cp` without `-r` skips a link to a folder. The preview showed the link as copied.
 - `cp -r` and `mv` of a folder onto a link are refused. The preview showed files behind the link as changed.
 - `mv build// src` and `cp -r -- -dir new`: slashes at the end and a dash in front gave a wrong target.
@@ -37,14 +38,16 @@ Wrong previews that are fixed:
 - `git clean -ffd` also deletes other git repositories inside this one. The preview left them out.
 - `git clean -f` left out files with a quote, a backslash or a line break in their name.
 - `git clean -d` deletes without `-f` when git's setting clean.requireForce is off. The preview said it does nothing.
+- `tee nodir/../new.txt new.txt`, where `nodir` doesn't exist, creates new.txt through the second name. The preview showed nothing created.
 - `rm`, `chmod` and `tee` count a file once, also when it comes up twice as `a.log ./a.log`.
 - On a system without `diff`, such as Fedora's container image, `sed -i` showed that nothing changes. It now says "no preview: this needs diff".
 
-When rm asks:
+When a command asks:
 
 - `rm` says when it will ask about a read-only file, and how many there are. It knows when rm won't ask: with `-f`, with `sudo`,
   as root, and when its input isn't a terminal, as in `ls | rm a.log`.
 - "it will ask before deleting" could fall off the end when several names had mistakes. It now comes first.
+- `mv -i link folder docs`, where both would get the same name in docs, asks before it refuses the folder. The preview didn't say so.
 - `echo hi |& rm a.log` was read as two separate commands.
 
 New "no preview" answers, where the answer isn't clear:

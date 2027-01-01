@@ -91,6 +91,7 @@ This box is never ticked for good. It comes back with each version.
 ## 0.3 Easy to install, 1 to 8 January
 
 - [ ] A tag on GitHub builds the packages for amd64 and arm64. It can also be started by hand, to try it before the first release.
+  It is there, and both pass. What is missing is the number of the bug with the intent to package, as in the next box, and the first tag.
   Check: both install in a clean Debian 13, and `lintian` finds no errors or warnings.
 - [ ] A proper Debian source package in `debian/`. It is there and passes `make check-package`. What is missing is the number of the
   bug with the intent to package: `lintian` warns until the changelog names it.

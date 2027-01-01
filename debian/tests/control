@@ -1,0 +1,5 @@
+Tests: previews
+Depends: @, git, python3
+
+Tests: typing
+Depends: @, python3

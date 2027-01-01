@@ -1,0 +1,13 @@
+#!/usr/bin/make -f
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@
+
+override_dh_auto_install:
+	dh_auto_install -- PREFIX=/usr
+
+# The same comparison as "make check", shorter, and with a fixed seed so that every build runs the same commands.
+# Commands that delete files are left out: truth.py runs those only inside a container.
+override_dh_auto_test:
+	python3 tests/truth.py 300 --seed 1

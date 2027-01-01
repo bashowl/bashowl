@@ -58,4 +58,5 @@ One line for each choice, newest last.
 - GitHub's jobs use podman as an ordinary user, as CONTRIBUTING.md suggests, because that is what most people here will have. Cloud sessions use docker as root, so both are tried.
 - The numbers in the README are copied by hand from a run on GitHub. A job that writes them would need the right to change main.
 - 1.0 is the first release after 0.0, with 31 January 2027 as its target. 0.2 to 0.9 are steps in PLAN.md and aren't released, because 0 is only the beta.
+- The 95% and 98% goals count only the tldr-pages examples for commands in docs/coverage.md. About 26,000 of the 31,000 examples are for other commands, and covering those would delay 1.0 by far.
 - The typing tests unblock all signals before they start bash. `podman run --init` starts everything with Ctrl-Z blocked, and a real terminal doesn't.

@@ -4,8 +4,8 @@ The goal: every command gets the right answer, from `mv` to commands with `sudo`
 bashowl on in every shell they use, including root's, and trust what it says.
 
 Each section is a version. Inside it, the boxes are in the order to work on them: first what people use most or what does the most
-damage. A box is ticked only after its check has been run and has passed, in the pull request that did
-the work. "You" is the person who owns the project; those boxes can't be done by anyone else.
+damage. A box is ticked only after its check has been run and has passed, in the pull request that did the work. "You" is the person
+who owns the project; those boxes can't be done by anyone else.
 [docs/coverage.md](docs/coverage.md) lists every command with its kind and what works today.
 [CONTRIBUTING.md](CONTRIBUTING.md) says when a command is finished.
 
@@ -184,11 +184,12 @@ Unless a box names its own check, it is the list "When a command is finished" in
 ## 0.8 The long tail, 8 to 25 January
 
 Counted on 1 January 2027: tldr-pages has about 31,000 examples for common and Linux commands. About 26,000 of them are for commands
-that docs/coverage.md doesn't list, such as `aws` and `kubectl`. Nothing else in this plan covers those, so 95% and 98% of all examples
-are out of reach by 31 January. Whether they count is not decided yet.
+that docs/coverage.md doesn't list, such as `aws` and `kubectl`. Those don't count for the 95% here and the 98% in 1.0. They show the
+line from 0.2 that there is no preview. A command that is added to the list counts from then on, and none is taken off to raise the number.
 
 - [ ] The examples of the tldr-pages project for common and Linux commands are test lines, only as test data and with credit.
-  Check: a script measures how many get the right answer, how many are declined and how many are wrong. 95% are right.
+  Check: a script measures how many get the right answer, how many are declined and how many are wrong. Of the
+  examples for commands in docs/coverage.md, 95% are right.
 - [ ] Every command of a standard Debian install has a kind and gets the right answer. A minimal Debian 13 alone has about 340.
   Check: no "no" or "partly" is left in the first table of docs/coverage.md.
 
@@ -210,5 +211,5 @@ are out of reach by 31 January. Whether they count is not decided yet.
   Check: it is described in one page, and a test loads the rules of version 1.0 in every later version.
 - [ ] No wrong preview in 100,000 random runs over all systems.
   Check: the numbers and seeds are in the README.
-- [ ] 98% of the tldr-pages examples are right.
+- [ ] 98% of the tldr-pages examples for commands in docs/coverage.md are right.
   Check: the script from 0.8.

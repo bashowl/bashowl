@@ -116,7 +116,7 @@ _owl_missing() { # a name that is not there: is it a pattern that matched nothin
   _owl_hidden "$1" && return
   if [[ ! $1 ]]; then _owl_fails "an empty name does not exist"; elif [[ $1 == *[*?[]* ]]; then _owl_fails "nothing matches $1"; else _owl_fails "$1 does not exist"; fi
 }
-_owl_empty() { [[ -z $(find "$1" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null) ]]; }
+_owl_empty() { [[ -z $(find "${1/#-/./-}" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null) ]]; }
 
 # Lists everything under the given paths into found, stopping at the limit. With flat set, only the paths themselves.
 _owl_under() {

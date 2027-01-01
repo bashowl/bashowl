@@ -38,6 +38,7 @@ file_c() { cat <<'END_OF_THIS_PART'
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,7 +65,7 @@ extern char *current_prompt_string, *ps1_prompt;
 extern char **history_tokenize(const char *);
 extern int history_expand(const char *, char **), history_expansion, expand_aliases;
 extern char *alias_expand(const char *);
-extern void *make_new_array_variable(char *), *bind_array_element(void *, long, char *, int), *xmalloc(size_t);
+extern void *make_new_array_variable(char *), *bind_array_element(void *, intmax_t, char *, int), *xmalloc(size_t);
 extern int parse_and_execute(char *, const char *, int), subshell_environment;
 extern void without_job_control(void), restore_original_signals(void), setifs(void *);
 extern int change_flag(int, int), function_trace_mode, error_trace_mode, unbound_vars_is_error, place_keywords_in_env;

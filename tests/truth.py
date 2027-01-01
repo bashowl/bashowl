@@ -635,6 +635,9 @@ KNOWN = {
         'chmod 700 link link/',
         'chmod -v 700 link/. link',
     ],
+    'no words': [  # a command with nothing after it, which mostly is an error
+        *(f'{c} {then} cp a.log new.txt' for c in ('mv', 'cp', 'chmod', 'sed', 'tar', 'git', 'kill', 'dd', 'tee', 'find') for then in ('&&', '||')),
+    ],
     'dd': [
         'dd if=closed of=new.img',
         'dd if=closed of=a.log',
@@ -679,6 +682,7 @@ KNOWN = {
     ],
 }
 KNOWN_REMOVALS = {
+    'no words with rm': ['rm && cp a.log new.txt', 'rm || cp a.log new.txt'],
     'find': [
         "find . -delete -name '*.log'",
         "find src -type f -delete -name '*.c'",

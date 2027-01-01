@@ -68,7 +68,7 @@ read only when somebody types that command. Here is how `tee` was added:
 
    Start with `_owl_words "$@" && _owl_only LETTERS LONG-OPTIONS || return`. The first part turns the words into names, the
    way bash would. The second part stops with "not covered yet" when it meets an option you don't handle.
-   For a command that would end with an error, call `_owl_fails "why it fails"`.
+   For a command that would end with an error, call `_owl_fails "why it fails"`. It is called without words too, which mostly is an error.
    Declare every variable `local`. To use a function from another rule, call `_owl_load` with its name first, as `cp` does with `mv`.
 
    Permissions are checked for you afterwards, in `_owl_allowed` in `src/engine.bash`. If your command puts a new file in the place of an

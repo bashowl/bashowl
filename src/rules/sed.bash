@@ -35,7 +35,7 @@
 #   no preview: a script with q may stop before the last file
 
 _owl_sed() {
-  needs=folder
+  (( $# )) || { last=fail; return; }; needs=folder
   local w f in_place= script= want= suffix= opts=() files=() d l n b keys=() i=0; local -A seen=()
   for w in "$@"; do
     _owl_expand "$w" || return

@@ -25,6 +25,7 @@
 #   there is no process 99999999
 
 _owl_kill() {
+  (( $# )) || { last=fail; return; }
   local w sig=TERM verb p i t=() want=
   for w in "$@"; do
     _owl_expand "$w" || return

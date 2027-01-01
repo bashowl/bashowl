@@ -18,6 +18,7 @@ src/bashowl.so: src/bashowl.c
 
 check: all
 	python3 tests/help.py
+	python3 tests/rules.py
 	python3 tests/truth.py 1000
 
 DEBIAN := 12 13 testing

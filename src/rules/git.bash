@@ -31,6 +31,7 @@
 #   $ git status
 
 _owl_git() {
+  (( $# )) || { last=fail; return; }
   local g=(git -c core.fsmonitor=false -c core.pager=cat -c core.quotepath=false) sub=$1 a b p k=(); shift
   last=unknown needs=folder unnamed=1                                # git decides by itself which files it changes
   [[ $sub == @(clean|reset|checkout|restore|branch) ]] || return

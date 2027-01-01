@@ -29,6 +29,7 @@
 #   no preview: -quit together with -delete is not covered yet
 
 _owl_find() { # looks with the same words, but writes down a name wherever the real one would delete it
+  (( $# )) || return
   local w x= run=() roots=() real=() list=() del_it= bad= prune= deep= empty_too= links= mix= only_files= started= late= able= t s p q full stay=; local -A gone=() near=()
   for w in "$@"; do
     _owl_expand "$w" || return

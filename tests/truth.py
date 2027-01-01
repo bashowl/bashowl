@@ -799,6 +799,8 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         'cp -d chain link.txt',
         'cp -r link other',
         'cp src/main.c link/main.c docs',
+        'cp src/main.c link//main.c docs',
+        'cp -a link link// docs || cp a.log new.txt',
         'cp -rn docs docs/ .',
         'cp -n a.log b.log && cp a.log new.txt',
     ],

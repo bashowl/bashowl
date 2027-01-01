@@ -216,7 +216,8 @@ _owl_place() { # cp|mv : works out where each source lands
     if [[ ${seen[$t]} ]]; then                                           # an earlier name already landed here
       f=${seen[$t]}; _owl_once "$s" "$f" || return
       if (( ${#reply[@]} == 1 )); then
-        [[ $verb == cp && ! $dir && $s != "$f" && ( $s == */* && -L ${s%/*} || $f == */* && -L ${f%/*} ) ]] && { why="$s is $f again, through a link"; return; }
+        p=${s%/*} d=${f%/*}; p=${p%"${p##*[!/]}"} d=${d%"${d##*[!/]}"}      # link//x is behind the link too
+        [[ $verb == cp && ! $dir && $s != "$f" && ( $s == */* && -L $p || $f == */* && -L $d ) ]] && { why="$s is $f again, through a link"; return; }
         if [[ $verb == cp ]]; then note+=("$s comes up twice, so cp copies it once"); else _owl_fails "$s has moved already, so mv cannot find it"; fi
       elif [[ $keep && ( $verb == mv || ! $dir ) ]]; then _owl_leaves "$t exists by then"
       elif [[ $dir && -d $f && ! -L $f ]]; then why="two folders would both become $t"; return

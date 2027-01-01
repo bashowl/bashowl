@@ -72,7 +72,7 @@ This box is never ticked for good. It comes back with each version.
 - [ ] A proper Debian source package in `debian/`.
   Check: it builds from source in a clean Debian testing without network, `lintian` finds no errors or warnings, and its own test
   (autopkgtest) passes, so that Debian's machines can run it.
-- [ ] A manual page, and `bashowl help`.
+- [x] A manual page, and `bashowl help`.
   Check: `man bashowl` works after installing, and both name every setting and command that exists.
 - [ ] Drafts of the two messages Debian needs, the intent to package and the request for a sponsor, in `docs/debian/`.
   Check: they follow Debian's current templates, and every link in them opens.

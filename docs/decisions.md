@@ -122,3 +122,4 @@ One line for each choice, newest last.
 - In tests/truth.py no file may grow over 100 MB. A `tar -A` with its own archive once filled the disk.
 - `tar xvf a.tar | head` stops halfway, because head stops reading. The rule can't see what comes after the `|`, so with `-v` it says that this can happen.
 - `tar` compares owners by number and reads the names only from /etc/passwd and /etc/group, as `chown` does.
+- `tar czf` with `--remove-files` can delete the files although it can't write the archive, because another program does the writing. So it gets no preview where the archive can't be written.

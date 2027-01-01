@@ -1,0 +1,50 @@
+#!/usr/bin/python3
+"""Switches the installed package on in ~/.bashrc, as people do, and types into a real terminal."""
+
+import fcntl, os, pty, select, signal, struct, sys, tempfile, termios, time
+
+signal.alarm(120)  # never wait forever
+top = tempfile.mkdtemp(prefix='bashowl-', dir=os.environ.get('AUTOPKGTEST_TMP'))
+for name in ('draft.txt', 'notes.txt'):
+    with open(f'{top}/{name}', 'w') as f:
+        f.write(name + '\n')
+with open(top + '/.bashrc', 'w') as f:
+    f.write("PS1='ready> '\n[ -r /usr/share/bashowl/bashowl.bash ] && . /usr/share/bashowl/bashowl.bash\n")
+
+pid, fd = pty.fork()
+if pid == 0:
+    fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack('HHHH', 26, 100, 0, 0))
+    os.chdir(top)
+    os.environ.update(TERM='xterm-256color', LC_ALL='C.UTF-8', HOME=top)
+    os.execvp('bash', ['bash', '-i'])
+
+
+def expect(text, seconds=20):
+    """Reads the screen until the text turns up."""
+    seen, end = b'', time.time() + seconds
+    while time.time() < end:
+        if select.select([fd], [], [], 0.2)[0]:
+            try:
+                seen += os.read(fd, 65536)
+            except OSError:
+                break
+        if text.encode() in seen:
+            print('ok:', text)
+            return
+    sys.exit(f'did not see {text!r}, but: {seen!r}')
+
+
+expect('ready> ')
+os.write(fd, b'bashowl status\r')
+expect('bashowl is on')
+os.write(fd, b'mv draft.txt notes.txt')
+expect('overwrites 1 file')
+os.write(fd, b'\x03')  # Ctrl-C: the command must not have run
+expect('ready> ')
+os.write(fd, b'exit\r')
+os.waitpid(pid, 0)
+for name in ('draft.txt', 'notes.txt'):
+    with open(f'{top}/{name}') as f:
+        if f.read() != name + '\n':
+            sys.exit(name + ' was changed')
+print('ok: nothing was run')

@@ -24,6 +24,17 @@ jobs:
       - name: Show the numbers
         if: ${{ !cancelled() }}
         run: (echo '```'; cat numbers; echo '```') >> "$GITHUB_STEP_SUMMARY"
+  package:
+    name: Debian package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build, lintian and the package's own tests, on 64 and 32 bits
+        run: make -k check-package | tee -a numbers
+      - name: Show the numbers
+        if: ${{ !cancelled() }}
+        run: (echo '```'; cat numbers; echo '```') >> "$GITHUB_STEP_SUMMARY"
   system:
     name: ${{ matrix.system }}
     runs-on: ubuntu-24.04

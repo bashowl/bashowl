@@ -16,6 +16,7 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - The same three inside containers of all six systems, 6 minutes: `make -j9 -O check-typing` (needs podman or docker, but not pyte)
 - Next to bash-completion, fzf, starship, bash-preexec and ble.sh, in the same containers, 5 minutes: `make -j2 -O check-beside`. With random keys:
   `python3 tests/mirror.py 900 1 --beside "fzf, before" --image bashowl-test:13` (the names are in `TOOLS` in tests/live.py)
+- The Debian package, built, checked and tested in clean containers, 64 and 32 bits, a minute: `make check-package` (needs podman or docker)
 - Empty variables and `rm`, in containers: `python3 tests/empty.py` (needs pyte, and podman or docker)
 - What `rm` asks about read-only files, in containers: `python3 tests/asks.py` (the same needs)
 - The page's demo against the real tool: `node tests/demo.mjs`
@@ -37,7 +38,7 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - Docker is there but not running. Start it with `dockerd > /tmp/dockerd.log 2>&1 &`.
 - The typing tests need pyte: `pip install --break-system-packages pyte`.
 - The test images need deb.debian.org, archive.ubuntu.com, security.ubuntu.com and dl.fedoraproject.org, which the network settings must allow.
-  If they do, first run `sh tools/cloud-debian.sh debian:12 debian:13 debian:testing ubuntu:22.04 ubuntu:24.04 fedora`, so that apt and dnf in a
+  If they do, first run `sh tools/cloud-debian.sh debian:12 debian:13 debian:testing ubuntu:22.04 ubuntu:24.04 fedora i386/debian:testing`, so that apt and dnf in a
   build get through the session's proxy.
 - If they don't, use, for Debian, images from Docker Hub that have git but no sudo: `buildpack-deps:bookworm-scm`, `trixie-scm` and `forky-scm` (testing).
 - Everything starts as root. `tests/truth.py`, and the typing tests with `--image`, step down to an ordinary user by themselves.

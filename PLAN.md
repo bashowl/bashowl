@@ -69,7 +69,8 @@ This box is never ticked for good. It comes back with each version.
 
 - [ ] A tag on GitHub builds the packages for amd64 and arm64.
   Check: both install in a clean Debian 13, and `lintian` finds no errors or warnings.
-- [ ] A proper Debian source package in `debian/`.
+- [ ] A proper Debian source package in `debian/`. It is there and passes `make check-package`. What is missing is the number of the
+  bug with the intent to package: `lintian` warns until the changelog names it.
   Check: it builds from source in a clean Debian testing without network, `lintian` finds no errors or warnings, and its own test
   (autopkgtest) passes, so that Debian's machines can run it.
 - [x] A manual page, and `bashowl help`.

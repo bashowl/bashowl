@@ -793,6 +793,7 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         'mv -i src docs other/docs build',
     ],
     'cp': [
+        'cp -rL link src',
         'cp -r docs other/docs build',
         'cp -r docs other/docs/new.txt other',
         'cp -a link.txt chain',
@@ -985,16 +986,17 @@ def one(job):
                 (chg if n in a and n not in dele else made).add(n)
         elif z[0] == 'why' or l.startswith('no preview'):
             refuse = True
+    # without running it: cp -rL link src, for one, makes folders inside each other until the name is too long to read back
+    if refuse and wanted != 'right':
+        return k, 'declined', a != b, c, ''
+    if refuse or wanted == 'declined':
+        return k, 'wrong', a != b, c, f'this should {"not " if refuse else ""}be declined: ' + out.strip()
     first = {x: os.lstat(f'{D}/{x}').st_ino for x in a}
     asked = re.search('(rm: (remove|descend into)|(mv|cp): (overwrite|replace|unwritable)) ', sh(D, c, answer='y\n' * 99).stderr)
     e = snap(D)
     gone = {x for x in a if x not in e}
     fresh = {x for x in e if x not in a}
     diff = {x for x in e if x in a and a[x] != e[x] and not (a[x][0] == e[x][0] == 'd' and k != 'chmod')}
-    if refuse and wanted != 'right':
-        return k, 'declined', a != b, c, ''
-    if refuse or wanted == 'declined':
-        return k, 'wrong', a != b, c, f'this should {"not " if refuse else ""}be declined: ' + out.strip()
     if twice:
         return k, 'wrong', a != b, c, f'counted twice: {sorted(twice)}'
     if bool(asked) != ('it will ask' in out):

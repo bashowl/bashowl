@@ -1,0 +1,11 @@
+#!/bin/sh
+# Compares 1,000 previews of the installed plugin with what the commands really do, in scratch folders.
+# The seed is fixed, so that a new random command can't stop the package in Debian. Random ones are for our own checks.
+# Commands that delete files are left out: truth.py runs those only inside a container it starts itself.
+set -eu
+top=$(mktemp -d "${AUTOPKGTEST_TMP:-/tmp}/bashowl-test-XXXXXX")
+chmod 755 "$top"                                 # when root runs this, truth.py goes on as nobody
+mkdir "$top/src"
+cp -r tests "$top/"
+cp -r /usr/share/bashowl/. /usr/lib/bashowl/. "$top/src/"   # the installed files, not a new build
+python3 "$top/tests/truth.py" 1000 --seed 1 2>&1

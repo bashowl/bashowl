@@ -98,3 +98,18 @@ One line for each choice, newest last.
 - The examples also run for real, in `make check-debian` and `make check-others`: a wrong preview with the same mistake in its example would pass otherwise. Those that reach outside their folder or use sudo are only compared, because many tests share the container.
 - tests/truth.py counts the examples on a line of their own, so that the numbers in the README keep their meaning.
 - tests/rules.py goes on as "nobody" when root starts it, like tests/truth.py, so that examples with missing permissions show the same for everyone.
+- `chmod` shows only files whose permissions really change. It works the new ones out the way chmod itself does, step by step, so that `u=rwX`, `g=u` and the umask come out right.
+- `chmod`, `chown` and `touch` say which files they will be refused, instead of "no preview": only the owner or root may change them, so that much is certain.
+- `chown` reads user and group names only from /etc/passwd and /etc/group. Where the computer also asks elsewhere, an unknown name gets "no preview", because looking further could need the network.
+- Linux takes the setuid bit away when a program gets another owner, and even when `chown` names the same one again. The preview warns, because such a program often stops working.
+- `truncate` says how much it cuts off, and has a word of its own, "empties", for what ends up at 0 bytes.
+- `mktemp` shows the name with its Xs, because nobody can know the letters in advance.
+- Each name in `chg` keeps its own `what`, so that `chmod 600 a; echo hi >> b` shows two rows and not one wrong one.
+- A name that seems to be missing but lies in a folder you may not look inside gets "no preview", also with `sudo`: it may well be there.
+- With more than 5,000 names on the line, the commands that change permissions, owners and times look at the first 5,000 and say "at least".
+- Options that take a word go through `_owl_options`, which reads them the way getopt does, also `-m700`, `--mode 700` and shortened long options. New rules should use it.
+- `tests/truth.py --only chmod,chown` makes up only these commands, so that one family can be tested with 1,000 runs in little time.
+- A rule that declines nothing says `declined: none`.
+- A write also takes the setuid bit away from a program, unless root writes. So `truncate` shows such a file and warns, even when its length stays the same.
+- `mknod` reads in /proc/self whether this container lets root make devices, because many don't. Without that right it will refuse, and where root is only root inside the container it gets "no preview".
+- No command name in the manual page is broken at the end of a line: somebody could copy `mk-fifo`.

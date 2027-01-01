@@ -57,8 +57,63 @@ _owl_only() {
   done
 }
 
+# _owl_options SHORT LONG words... : reads options the way getopt does, for commands where an option takes a word with it. The words are
+# already expanded. SHORT is as in getopt, "cm:v". LONG names the letter each long option stands for, "mode/m: verbose/v context/Z::".
+# opts gets the letters in the order they were given, val[x] the word that came with x, and args the rest.
+_owl_options() {
+  local s=$1 l=$2 w f k h only= need=; shift 2; args=() opts= val=()
+  for w in "$@"; do
+    if [[ $need ]]; then val[$need]=$w need=
+    elif [[ $only || $w != -?* ]]; then args+=("$w")
+    elif [[ $w == -- ]]; then only=1
+    elif [[ $w == --* ]]; then
+      f=${w%%=*} k= h=; for h in $l help/- version/-; do                 # a long option may be cut short, as long as only one fits
+        [[ --$h == "$f"/* ]] && { k=${h##*/}; break; }
+        [[ --$h == "$f"* ]] && { [[ $k && $k != "${h##*/}" ]] && { k='!'; break; }; k=${h##*/}; }
+      done
+      case $k in
+        '' | '!') _owl_fails "$cmd stops with an error: it reads $w as an option"; return 1 ;;
+        -) last=ok; return 1 ;;                                          # --help and --version only print
+        ?::) val[${k:0:1}]= ; [[ $w == *=* ]] && val[${k:0:1}]=${w#*=} ;;
+        ?:) if [[ $w == *=* ]]; then val[${k:0:1}]=${w#*=}; else need=${k:0:1}; fi ;;
+        *) [[ $w == *=* ]] && { _owl_fails "$cmd stops with an error: ${w%%=*} takes no value"; return 1; } ;;
+      esac
+      opts+=${k:0:1}
+    else
+      for (( f = 1; f < ${#w}; f++ )); do
+        k=${w:f:1}
+        if [[ $s != *"$k"* || $k == : ]]; then _owl_fails "$cmd stops with an error: it reads $w as an option"; return 1; fi
+        opts+=$k; [[ $s == *"$k:"* ]] || continue
+        if [[ ${w:f+1} ]]; then val[$k]=${w:f+1}; else need=$k; fi; break
+      done
+    fi
+  done
+  [[ ! $need ]] || { _owl_fails "$cmd stops with an error: -$need needs a word after it"; return 1; }
+}
+_owl_twice() { # letter : for an option whose every word is checked, while only the last one counts
+  [[ ${opts//[!$1]/} == ??* ]] && why="the same option twice is not covered yet"
+}
+# Expands all words into reply. Of a wildcard that fits more names than we count it keeps only the first, unless one could be an option.
+_owl_all() {
+  local w all=() IFS=/
+  for w in "$@"; do
+    _owl_expand "$w" || return
+    if (( ${#reply[@]} > BASHOWL_LIMIT )) && [[ "/${reply[*]}" != */-* ]]; then reply=("${reply[@]:0:BASHOWL_LIMIT+1}"); fi
+    all+=("${reply[@]}")
+  done
+  reply=("${all[@]}")
+}
+
+_owl_enough() { # looks at no more names than we count
+  (( ${#args[@]} > BASHOWL_LIMIT )) && { args=("${args[@]:0:BASHOWL_LIMIT}"); more=1 last=maybe; }
+}
 _owl_fails() { note+=("$1"); last=fail; }                              # the command would end with an error
+_owl_hidden() { # a name that seems not to be there: or may you only not look? Then nobody knows
+  local d=$1; while [[ ! -e $d && $d == */* ]]; do d=${d%/*}; [[ -d ${d:-/} && ! -x ${d:-/} ]] && { why="you may not look inside ${d:-/}"; return; }; done
+  return 1
+}
 _owl_missing() { # a name that is not there: is it a pattern that matched nothing?
+  _owl_hidden "$1" && return
   if [[ ! $1 ]]; then _owl_fails "an empty name does not exist"; elif [[ $1 == *[*?[]* ]]; then _owl_fails "nothing matches $1"; else _owl_fails "$1 does not exist"; fi
 }
 _owl_empty() { [[ -z $(find "$1" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null) ]]; }
@@ -85,6 +140,15 @@ _owl_once() {
   for p in "${d[@]}"; do real[$p]=${r[i++]%/}; done
   for p in "$@"; do _owl_split "$p"; q=${real[$q]}${p:+/$p}; keys+=("$q"); [[ ${seen[/$q]} ]] || reply+=("$1"); seen[/$q]=1; shift; done
 }
+# The full path behind every name, with all links followed, into real.
+_owl_real() {
+  local p; real=(); (( $# )) || return 0
+  readarray -d '' -t real < <(realpath -mz -- "$@" 2>/dev/null)
+  if (( ${#real[@]} != $# )); then                                         # realpath refuses an empty name
+    real=(); for p in "$@"; do real+=("${p:-/}"); done; readarray -d '' -t real < <(realpath -mz -- "${real[@]}" 2>/dev/null)
+  fi
+  (( ${#real[@]} == $# )) || { why="these names could not be looked up"; return 1; }
+}
 _owl_plain() { # name key : is the name written without going through a link or ..? here is the current folder
   local l=$1 s=$here; while [[ $l == ../* ]]; do l=${l#../} s=${s%/*}; done; l=${l#./}; l=${l%"${l##*[!/]}"}; [[ $l == /* ]] || l=$s/$l
   [[ $l == "$2" ]]
@@ -106,13 +170,13 @@ _owl_load() { # name : reads its rule, once. What is not a letter, digit or _ be
 
 # An ordinary user may not change everything. When a command would hit such a file, say so: how far it gets is hard to tell.
 # n says how long each list was before this command, so that it only looks at what this one added. A rule can add its own check,
-# and says in needs what it takes to change a file: folder (a new file takes its place), owner, or nothing for writing into the file itself.
-# With "either" it writes into the file, or replaces it where it may not.
+# and says in needs what it takes to change a file: folder (a new file takes its place), or nothing for writing into the file itself.
+# With "checked" the rule has looked at all of chg by itself. With "either" it writes into the file, or replaces it where it may not.
 _owl_allowed() {
   local p d in=("${del[@]:n[0]}" "${make[@]:n[2]}" "${moved[@]:n[4]}") self=(); local -A seen=()
   case $needs in
     folder) in+=("${over[@]:n[1]}" "${chg[@]:n[3]}") ;;
-    owner) for p in "${chg[@]:n[3]}"; do [[ -O $p ]] || { why="$p belongs to someone else"; return; }; done ;;
+    checked) self=("${over[@]:n[1]}") ;;
     *) self=("${over[@]:n[1]}" "${chg[@]:n[3]}") ;;
   esac
   for p in "${self[@]}"; do
@@ -130,6 +194,7 @@ _owl_allowed() {
 
 # ---- 3. Walking the line --------------------------------------------------------------------------------
 
+_owl_mark() { local i; for (( i = ${#ways[@]}; i < ${#chg[@]}; i++ )); do ways[i]=$what; done; }   # each name in chg keeps its own what
 _owl_count() { count=$(( ${#del[@]} + ${#over[@]} + ${#make[@]} + ${#chg[@]} + ${#moved[@]} + ${#warn[@]} )); }
 
 _owl_command() { # separator words... : one command from the line
@@ -196,7 +261,7 @@ _owl_command() { # separator words... : one command from the line
   [[ ! $why && ! $root ]] && (( EUID )) && { _owl_allowed; [[ ! $why && $rule ]] && declare -F "${rule}_allowed" >/dev/null && "${rule}_allowed"; }
   [[ $why ]] && return
   [[ $neg ]] && case $last in ok) last=fail ;; fail) last=ok ;; esac
-  m=(${#del[@]} ${#over[@]} ${#make[@]} ${#chg[@]} ${#moved[@]} ${#warn[@]} ${#note[@]})
+  _owl_mark; m=(${#del[@]} ${#over[@]} ${#make[@]} ${#chg[@]} ${#moved[@]} ${#warn[@]} ${#note[@]})
   for (( i = 0; i < ${#redir[@]}; i += 2 )); do _owl_redirect "${redir[i]}" "${redir[i+1]}"; [[ $why || $dead ]] && return; done
   _owl_count; (( count > before )) && (( steps++ ))
 }
@@ -233,18 +298,18 @@ _owl_redirect() { # operator word
   [[ $unnamed ]] && (( m[0] + m[3] > n[0] + n[3] )) && { why="$cmd may change $w too"; return; }
   opened+=("$w") how+=("$op")
   if [[ ! -e $w ]]; then make+=("$w")
-  elif [[ $op == '>>' ]]; then chg+=("$w"); what='the end of'
+  elif [[ $op == '>>' ]]; then chg+=("$w"); what='the end of'; _owl_mark
   elif [[ -o noclobber && $op != *'|' ]]; then _owl_dead "noclobber is on and $w exists"
   else over+=("$w"); note+=("> empties the file first"); fi
 }
 _owl_dead() { # reason : bash cannot open the file, so the whole command never starts
-  del=("${del[@]:0:n[0]}" "${del[@]:m[0]}") over=("${over[@]:0:n[1]}" "${over[@]:m[1]}") make=("${make[@]:0:n[2]}" "${make[@]:m[2]}") chg=("${chg[@]:0:n[3]}" "${chg[@]:m[3]}")
+  del=("${del[@]:0:n[0]}" "${del[@]:m[0]}") over=("${over[@]:0:n[1]}" "${over[@]:m[1]}") make=("${make[@]:0:n[2]}" "${make[@]:m[2]}") chg=("${chg[@]:0:n[3]}" "${chg[@]:m[3]}") ways=("${ways[@]:0:n[3]}" "${ways[@]:m[3]}")
   moved=("${moved[@]:0:n[4]}" "${moved[@]:m[4]}") warn=("${warn[@]:0:n[5]}" "${warn[@]:m[5]}") note=("${note[@]:0:n[6]}" "${note[@]:m[6]}")
   _owl_fails "$1, so ${cmd:-this} will not run"; dead=1
 }
 
 _owl_main() {
-  local seg=() args=() flags=() reply=() found=() del=() over=() make=() chg=() moved=() warn=() note=() empty=() old=() new=()
+  local seg=() args=() flags=() reply=() found=() del=() over=() make=() chg=() ways=() moved=() warn=() note=() empty=() old=() new=()
   local -A kind=() size=()
   local w IFS=$' \t\n' mine=                                         # words are still split with your own IFS
   for w in find stat diff sed tar git lsblk realpath ps pgrep command_not_found_handle; do
@@ -298,19 +363,20 @@ _owl_line() { # colour verb path...
   (( files )) && { s+=" $files file"; (( files > 1 )) && s+=s; }
   (( files && dirs )) && s+=" and"
   (( dirs )) && { s+=" $dirs folder"; (( dirs > 1 )) && s+=s; }
-  [[ $verb != creates ]] && (( bytes )) && { _owl_human $bytes; s+=" ($human)"; }
+  [[ $verb != creates && $verb != cuts* ]] && (( bytes )) && { _owl_human $bytes; s+=" ($human)"; }
   s+=":"
-  for p in "${@:1:5}"; do p=${p#./}; [[ -n $HOME && $HOME != / && $p == "$HOME"/* ]] && p="~/${p#"$HOME"/}"; s+=" $p "; done
+  for p in "${@:1:5}"; do while [[ $p == ./*[!/]* ]]; do p=${p#./}; p=${p#"${p%%[!/]*}"}; done; [[ -n $HOME && $HOME != / && $p == "$HOME"/* ]] && p="~/${p#"$HOME"/}"; s+=" $p "; done
   (( $# > 5 )) && s+=" and $(( $# - 5 )) more"
   _owl_say "$c" "${s% }"
 }
 _owl_print() {
-  local w i s
+  local w i s now later left
   if [[ $BASHOWL_RAW ]]; then                                   # for the tests
     [[ $why ]] && { printf 'why\t%s\n' "$why"; return; }
     for w in "${del[@]}"; do printf 'del\t%s\n' "$w"; done; for w in "${over[@]}"; do printf 'over\t%s\n' "$w"; done
-    for w in "${make[@]}"; do printf 'make\t%s\n' "$w"; done; for w in "${chg[@]}"; do printf 'chg\t%s\n' "$w"; done
+    for w in "${make[@]}"; do printf 'make\t%s\n' "$w"; done; for i in "${!chg[@]}"; do printf 'chg\t%s\t%s\n' "${chg[i]}" "${ways[i]}"; done
     for (( i = 0; i < ${#moved[@]}; i += 2 )); do printf 'move\t%s\t%s\n' "${moved[i]}" "${moved[i+1]}"; done
+    (( more )) && printf 'more\n'
     for w in "${note[@]}"; do printf 'note\t%s\n' "$w"; done; for w in "${warn[@]}"; do printf 'warn\t%s\n' "$w"; done; return
   fi
   [[ $why == quiet ]] && return
@@ -321,11 +387,16 @@ _owl_print() {
   elif (( ${#moved[@]} )); then _owl_say p "moves $(( ${#moved[@]} / 2 )) items to ${moved[1]%/*}/"; fi
   _owl_line r overwrites "${over[@]}"
   _owl_line g creates "${make[@]}"
-  if (( lines )); then
-    s="changes $lines line"; (( lines > 1 )) && s+=s; s+=" in ${#chg[@]} file"; (( ${#chg[@]} > 1 )) && s+=s
-    _owl_say y "$s: ${chg[*]:0:5}"
-    (( ${#old[@]} )) && _owl_say r "  - ${old[0]}"; (( ${#new[@]} )) && _owl_say g "  + ${new[0]}"
-  elif [[ $what == throws* ]]; then _owl_line r "$what" "${chg[@]}"
-  else _owl_line y "changes $what" "${chg[@]}"; fi
+  while (( ${#chg[@]} )); do                                               # one row for each kind of change
+    what=${ways[0]} now=() later=() left=()
+    for i in "${!chg[@]}"; do if [[ ${ways[i]} == "$what" ]]; then now+=("${chg[i]}"); else later+=("${chg[i]}") left+=("${ways[i]}"); fi; done
+    chg=("${later[@]}") ways=("${left[@]}")
+    if [[ $what == 'the text of' ]] && (( lines )); then
+      s="changes $lines line"; (( lines > 1 )) && s+=s; s+=" in ${#now[@]} file"; (( ${#now[@]} > 1 )) && s+=s
+      _owl_say y "$s: ${now[*]:0:5}"
+      (( ${#old[@]} )) && _owl_say r "  - ${old[0]}"; (( ${#new[@]} )) && _owl_say g "  + ${new[0]}"
+    elif [[ $what == @(throws|cuts|empties)* ]]; then _owl_line r "$what" "${now[@]}"
+    else _owl_line y "changes $what" "${now[@]}"; fi
+  done
   for w in "${note[@]:0:3}"; do _owl_say d "$w"; done
 }

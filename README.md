@@ -37,7 +37,9 @@ with `make deb`, which needs `debhelper`. `bashowl off` turns it off in one term
 | `rm`, `find ... -delete`, `git clean` | every file that would go, and how big they are |
 | `mv`, `cp`, `> file`, `tee`, `dd of=` | what would be overwritten, moved or created |
 | `sed -i` | how many lines change, with the first one before and after |
-| `chmod` | what changes, with a warning for 777 |
+| `chmod`, `chown`, `chgrp` | whose permissions, owner or group change, with a warning when everybody may write to a file |
+| `touch`, `mkdir`, `mktemp`, `mkfifo`, `mknod` | what would be created, or that it is there already |
+| `truncate` | how much would be cut off |
 | `tar x` | which existing files the archive would replace |
 | `git reset --hard`, `git checkout --`, `git restore`, `git branch -D` | the edits or commits that would be lost |
 | `kill`, `pkill`, `killall` | which programs would stop |
@@ -45,7 +47,7 @@ with `make deb`, which needs `debhelper`. `bashowl off` turns it off in one term
 <!-- made by make lists: numbers -->
 
 Our list has 838 commands: all that a standard Debian 13 installs, and 38 more. 368 of them change nothing,
-so showing nothing is right. Of the other 470, none are complete, 19 are previewed but not with every option, and 451 show
+so showing nothing is right. Of the other 470, none are complete, 27 are previewed but not with every option, and 443 show
 nothing yet. [docs/coverage.md](docs/coverage.md) has them all.
 
 <!-- end -->
@@ -64,19 +66,20 @@ that `sudo echo hi > file` does not do what it seems to.
 ## How it is tested
 
 The tests make up random commands in scratch folders, ask for each preview, really run the command, and compare. GitHub does this for every
-pull request, in a container of each system and as an ordinary user. Some files in the folders are read-only, as in real life.
+pull request, in a container of each system and as an ordinary user. Some files in the folders are read-only, as in real life. For
+`chmod`, `chown`, `touch` and their relatives, some files also belong to somebody else, and some commands run with `sudo` or as root.
 These are the numbers for the code as it is now:
 
 | System | bash | Exactly right | Of these, deletions | Said "no preview" |
 |---|---|---|---|---|
-| Debian 12 | 5.2.15 | 1,179 of 1,179 | 325 | 185 |
-| Debian 13 | 5.2.37 | 1,167 of 1,167 | 331 | 197 |
-| Debian testing | 5.3.15 | 1,180 of 1,180 | 347 | 184 |
-| Ubuntu 22.04 | 5.1.16 | 1,177 of 1,177 | 324 | 187 |
-| Ubuntu 24.04 | 5.2.21 | 1,165 of 1,165 | 357 | 199 |
-| Fedora 45 | 5.3.15 | 1,163 of 1,163 | 343 | 201 |
+| Debian 12 | 5.2.15 | 1,325 of 1,325 | 254 | 202 |
+| Debian 13 | 5.2.37 | 1,332 of 1,332 | 254 | 195 |
+| Debian testing | 5.3.15 | 1,339 of 1,339 | 281 | 188 |
+| Ubuntu 22.04 | 5.1.16 | 1,320 of 1,320 | 288 | 207 |
+| Ubuntu 24.04 | 5.2.21 | 1,333 of 1,333 | 273 | 194 |
+| Fedora 45 | 5.3.15 | 1,318 of 1,318 | 247 | 209 |
 
-Deletions are `rm`, `find -delete` and `git clean`. About a quarter of all commands come from a fixed list of old mistakes, and the rest are random.
+Deletions are `rm`, `find -delete` and `git clean`. About a third of all commands come from a fixed list of old mistakes, and the rest are random.
 [The latest runs](https://github.com/bashowl/bashowl/actions/workflows/check.yml) show their own numbers, which differ a little each time.
 
 On each system, every run also types into a real terminal: previews and everyday keys, 42 setups with options, traps and prompts of their own, 900 random

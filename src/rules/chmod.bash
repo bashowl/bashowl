@@ -1,21 +1,33 @@
 # chmod: changes who may read, write and run files
 # kind: 1
-# options: -R, -c, -v, -f, --recursive, --changes, --verbose, --silent, --quiet
-# declined: -h, -H, -L, -P, --reference=a.log, --dereference, --no-dereference, --preserve-root, --no-preserve-root
-# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir old
+# options: -R, -c, -v, -f, --recursive, --changes, --verbose, --silent, --quiet, --reference=b.log, --preserve-root, --no-preserve-root,
+#     --rec, -h, -H, -L, -P, --dereference, --no-dereference
+# declined: none
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir old closed; echo 1 > old/c.log; ln -s ../a.log old/link.log; ln -s nowhere lost; echo x > 'my file'; echo y > ./-odd; chmod 644 *.log old/c.log my* ./-odd; chmod 755 old; chmod 0 closed
 # examples:
 #   $ chmod 600 a.log
 #   changes permissions on 1 file (10 B): a.log
+#   $ chmod 644 a.log
 #   $ chmod +x a.log b.log
 #   changes permissions on 2 files (21 B): a.log  b.log
-#   $ chmod -x a.log
+#   $ chmod u=rw,go= a.log
+#   changes permissions on 1 file (10 B): a.log
+#   $ chmod g=u old/link.log
 #   changes permissions on 1 file (10 B): a.log
 #   $ chmod 777 a.log
 #   777 lets every user on this machine change them
 #   changes permissions on 1 file (10 B): a.log
 #   $ chmod -R 700 old
+#   changes permissions on 1 file and 1 folder (2 B): old  old/c.log
+#   $ chmod 600 old old/c.log
 #   changes permissions on 1 folder: old
+#   old is closed by then, so chmod cannot reach old/c.log
+#   $ chmod -R a-x old
+#   changes permissions on 1 folder: old
+#   this closes old to you too, so chmod cannot go inside
 #   $ chmod 600 a.log ./a.log
+#   changes permissions on 1 file (10 B): a.log
+#   $ chmod --reference=old a.log
 #   changes permissions on 1 file (10 B): a.log
 #   $ chmod a.log 600
 #   a.log is not a mode, so chmod will refuse
@@ -23,63 +35,204 @@
 #   nofile does not exist
 #   $ chmod 600 *.txt
 #   nothing matches *.txt
-#   $ chmod 1755,u+x a.log
-#   no preview: the mode 1755,u+x is not covered yet
+#   $ chmod 600 lost
+#   lost is a broken link, so chmod cannot change it
+#   $ chmod 600 "my file"
+#   changes permissions on 1 file (2 B): my file
+#   $ chmod -- 600 -odd
+#   changes permissions on 1 file (2 B): -odd
+#   $ chmod 600 closed/x
+#   no preview: you may not look inside closed
+#   $ chmod -x a.log -R old
+#   changes permissions on 1 folder: old
+#   this closes old to you too, so chmod cannot go inside
+#   $ chmod 600 /etc/passwd
+#   /etc/passwd belongs to someone else, so chmod will refuse it
 
-_owl_closes() { # mode : would a folder with this mode be closed to its owner? Leaves r and x behind.
-  local c w; r=1 x=1
-  if [[ $1 =~ ^[0-7]+$ ]]; then (( 8#$1 & 8#400 )) || r=; (( 8#$1 & 8#100 )) || x=
-  else
-    local IFS=,
-    for c in $1; do
-      [[ $c =~ ^([ugoa]*)([-+=])([rwxXst]*)$ ]] || { why="$1 is not covered yet"; return 1; }
-      c=${BASH_REMATCH[2]} w=${BASH_REMATCH[3]}; [[ ${BASH_REMATCH[1]} && ${BASH_REMATCH[1]} != *[ua]* ]] && continue
-      [[ $c == = ]] && r= x=
-      if [[ $c == - ]]; then [[ $w == *r* ]] && r=; [[ $w == *[xX]* ]] && x=; else [[ $w == *r* ]] && r=1; [[ $w == *[xX]* ]] && x=1; fi
-    done
+# What these commands share with chown, chgrp, mkdir, mkfifo and mknod is here too.
+
+# Reads a mode such as 644 or u+x,go= into mc, five numbers for each step: what to do, who, which bits, the bits it names, and how to
+# take them. This is how chmod itself works (modechange.c in gnulib). Fails when it is not a mode.
+_owl_mode() {
+  local m=$1 who op bits v named how; mc=()
+  if [[ $m =~ ^[0-7]+$ ]]; then
+    (( ${#m} < 20 && 8#$m <= 07777 )) || return
+    named=07777; (( ${#m} < 5 )) && named=$(( 8#$m & 06000 | 01777 ))      # 755 leaves the setuid and setgid bits of a folder alone, 00755 doesn't
+    mc=(= 07777 $(( 8#$m )) $named -); return
   fi
-  [[ ! $r || ! $x ]]
-}
-_owl_chmod() {
-  needs=owner
-  local w mode= p q r x d n only= shuts= shut=() way=() keys=() before=${#chg[@]}; local -A near=()
-  args=() flags=()
-  for w in "$@"; do
-    _owl_expand "$w" || return
-    for w in "${reply[@]}"; do                                           # the mode is the first name, or something like -x anywhere
-      if [[ $only || $w != -?* ]]; then args+=("$w"); elif [[ $w == -- ]]; then only=1
-      elif [[ $w == --* || $w == *[!-+=,ugoarwxXst0-7]* ]]; then flags+=("$w"); else mode+=${mode:+,}$w; fi
+  while :; do
+    [[ $m =~ ^([ugoa]*)([-+=].*)$ ]] || return
+    who=0 m=${BASH_REMATCH[2]}
+    case ${BASH_REMATCH[1]} in *a*) who=07777 ;; *)
+      [[ ${BASH_REMATCH[1]} == *u* ]] && who=$(( who | 04700 )); [[ ${BASH_REMATCH[1]} == *g* ]] && who=$(( who | 02070 )); [[ ${BASH_REMATCH[1]} == *o* ]] && who=$(( who | 01007 )) ;;
+    esac
+    while [[ $m =~ ^([-+=])([0-7]+|[ugo]|[rwxXst]*)(.*)$ ]]; do
+      op=${BASH_REMATCH[1]} bits=${BASH_REMATCH[2]} m=${BASH_REMATCH[3]} v=0 named= how=-
+      case $bits in
+        [0-7]*) (( who == 0 && ${#bits} < 20 && 8#$bits <= 07777 )) && [[ $m == '' || $m == ,* ]] || return; who=07777 v=$(( 8#$bits )) named=07777 ;;
+        u) v=0700 how=copy ;; g) v=070 how=copy ;; o) v=07 how=copy ;;
+        *) [[ $bits == *r* ]] && v=$(( v | 0444 )); [[ $bits == *w* ]] && v=$(( v | 0222 )); [[ $bits == *x* ]] && v=$(( v | 0111 ))
+           [[ $bits == *s* ]] && v=$(( v | 06000 )); [[ $bits == *t* ]] && v=$(( v | 01000 )); [[ $bits == *X* ]] && how=X ;;
+      esac
+      mc+=("$op" $who $(( v )) ${named:-$(( who ? who & v : v ))} $how)
     done
+    [[ $m ]] || return 0
+    [[ $m == ,* ]] || return; m=${m#,}
   done
-  _owl_only Rcvf '--recursive|--changes|--verbose|--silent|--quiet' hHLP || return
-  [[ $mode ]] && r=1 || { r= mode=${args[0]}; args=("${args[@]:1}"); }
-  [[ $mode ]] && (( ${#args[@]} )) || { last=fail; return; }
-  [[ $mode =~ ^([0-7]{1,4}|[ugoa]*([-+=]([rwxXst]*|[ugo]))+(,[ugoa]*([-+=]([rwxXst]*|[ugo]))+)*)$ ]] || {
-    if [[ $mode =~ ^[-+=,ugoarwxXst0-7]+$ ]]; then why="the mode $mode is not covered yet"; else _owl_fails "$mode is not a mode, so chmod will refuse"; fi; return; }
-  [[ $r && ( $mode == *w* || $(umask) != *[0-3][0-3] ) && $last != fail ]] && last=maybe   # the umask holds some of it back, and chmod calls that an error
-  if (( ${#args[@]} > 1 )); then _owl_closes "$mode"; [[ $x ]] || shuts=1; [[ $why ]] && shuts=maybe why=; fi
-  for p in "${args[@]}"; do
-    if (( EUID )) && [[ ! $root ]]; then
-      d=$p; while [[ ! -e $p && $d == */* ]]; do d=${d%/*}; [[ -d ${d:-/} && ! -x ${d:-/} ]] && { why="you may not look inside ${d:-/}"; return; }; done
-      q=${p%"${p##*[!/]}"}; [[ $q == /* ]] || q=./$q
-      way=("$q"); [[ $shuts && -L $q ]] && way+=("$(realpath -- "$q" 2>/dev/null)")
-      for d in "${way[@]}"; do
-        w=$d; while [[ $shuts && $w == */* ]]; do                          # chmod works through its names in order
-          w=${w%/*}; for (( n = ${near[${w:-/}]:-0}; n < ${#shut[@]}; n++ )); do [[ ${w:-/} -ef ${shut[n]} ]] && break; done; near[${w:-/}]=$n
-          (( n < ${#shut[@]} )) || continue
-          [[ $shuts == maybe || $d != "$q" ]] && { why="${shut[n]} changes first, and $p is inside it"; return; }
-          _owl_fails "${shut[n]} is closed by then, so chmod cannot reach $p"; continue 3
-        done
-      done
+}
+# _owl_adjust MODE FOLDER UMASK : what mc makes of this mode, into new. FOLDER is 1 for a folder.
+_owl_adjust() {
+  local i v w omit; new=$1
+  for (( i = 0; i < ${#mc[@]}; i += 5 )); do
+    w=$(( ${mc[i+1]} )) v=$(( ${mc[i+2]} )) omit=$(( $2 ? 06000 & ~${mc[i+3]} : 0 ))
+    case ${mc[i+4]} in
+      copy) v=$(( v & new )); v=$(( v | (v & 0444 ? 0444 : 0) | (v & 0222 ? 0222 : 0) | (v & 0111 ? 0111 : 0) )) ;;
+      X) (( new & 0111 || $2 )) && v=$(( v | 0111 )) ;;
+    esac
+    v=$(( v & (w ? w : ~$3) & ~omit ))
+    case ${mc[i]} in
+      =) new=$(( new & ((w ? 07777 & ~w : 0) | omit) | v )) ;;
+      +) new=$(( new | v )) ;;
+      -) new=$(( new & ~v )) ;;
+    esac
+  done
+}
+
+# _owl_walk RULE names... : calls RULE for every file chmod or chown would come to, in their order, with its facts: p the name, t the type
+# (d, f, l ...), m the mode, u and g the owner and group, s the size, ino a number of its own, top whether it was named on the line, and link
+# whether it was reached through a link. With rec it goes into folders, and follow says through which links, as in find: P none, H the named ones, L all.
+# RULE sets skip to a folder that is not entered. For a plain file it can leave an answer in like[$m,$u,$g], a what or - for no change, which
+# then holds for the next file with the same facts. That keeps folders with thousands of files fast. been has the files seen so.
+_owl_walk() {
+  local rule=$1 show sig p t m u g s ino top link skip= d a=() real=() k=-1 count=0; local -A like=() been=(); shift
+  for p in "$@"; do
+    [[ -e $p || -L $p ]] || { _owl_missing "$p"; [[ $why ]] && return; continue; }
+    [[ $p == [-\(\),!]* ]] && p=./$p; a+=("$p")
+  done
+  (( ${#a[@]} )) || return 0
+  (( ${#a[@]} > 1 )) || [[ -L ${a[0]} ]] && { _owl_real "${a[@]}" || return; }
+  while IFS=$'\t' read -r -d '' d t ino m s u g p; do
+    if (( ++count > BASHOWL_LIMIT )); then more=1; [[ $last == fail ]] || last=maybe; break; fi
+    top= link=; if [[ $d == 0 ]]; then top=1 skip= ; (( k++ )); elif [[ $skip && $p == "${skip%/}"/* ]]; then continue; fi
+    [[ $t != l && ( $top || $follow == L ) && -L $p ]] && link=1
+    if [[ $t == f && ! $link && ${like[$m,$u,$g]} && ! ${been[$ino]} ]] && [[ -w $p || ${like[$m,$u,$g]} == - ]]; then
+      if [[ ! ${shut[*]} ]]; then
+        been[$ino]=1; [[ ${like[$m,$u,$g]} == - ]] || { chg+=("$p") ways+=("${like[$m,$u,$g]}") kind[$p]=f size[$p]=$s; }
+        continue
+      fi
     fi
-    [[ -e $p ]] || { _owl_missing "$p"; continue; }
-    [[ -d $p ]] && shut+=("$p")
-    if [[ -L ${p%"${p##*[!/]}"} ]]; then [[ $p != */ ]] && _owl_has R recursive && { why="$p is a link"; return; }; p=$(realpath -- "$p"); p=${p#"$PWD"/}; fi
-    if [[ -d $p && ! $root ]] && (( EUID )) && _owl_has R recursive && _owl_closes "$mode"; then
-      chg+=("$p"); if [[ $r ]] && _owl_empty "$p"; then :; else _owl_fails "this closes $p to you too, so chmod cannot go inside"; fi
-    elif [[ $why ]]; then return
-    elif _owl_has R recursive; then _owl_under "$p"; for w in "${found[@]}"; do [[ ${kind[$w]} == l ]] || chg+=("$w"); done; else chg+=("$p"); fi
+    sig=$m,$u,$g m=$(( 8#$m )); $rule; [[ $why ]] && return
+  done < <(find -$follow "${a[@]}" ${rec:--maxdepth 0} -printf '%d\t%y\t%D:%i\t%m\t%s\t%U\t%G\t%p\0' 2>/dev/null)
+  (( count )) || why="these files could not be looked up"
+}
+_owl_shows() { # the name to show, into show: for a link that was named, the file it leads to
+  show=$p; [[ $top && $link && ${real[k]} ]] && show=${real[k]#"$PWD"/}; kind[$show]=$t size[$show]=$s
+}
+
+_owl_chmod_one() {
+  local w old new naive key=
+  if [[ $top && ${shut[*]} ]]; then                                        # chmod works through its names in order, so an earlier one may have closed this
+    w=${real[k]}; while [[ $w == */* ]]; do w=${w%/*}; [[ $w && ${shut[$w]} ]] && { _owl_fails "${shut[$w]} is closed by then, so chmod cannot reach $p"; skip=$p; return; }; done
+    [[ $p == */* ]] && { _owl_plain "$p" "${real[k]}" || { _owl_through "$p" && { skip=$p; return; }; }; }
+  fi
+  if [[ $t == l ]]; then                                                   # Linux has no permissions for a link itself
+    if [[ $opts == *h* || $rec && $follow == P ]]; then return
+    elif [[ $top || $follow == L ]]; then _owl_fails "$p is a broken link, so chmod cannot change it"
+    elif [[ $rec && $opts == *D* ]]; then why="$p is a link, and --dereference with -R is not covered yet"; fi
+    return
+  fi
+  [[ ${been[$ino]} ]] && return                                            # once more, with the same mode: nothing new
+  old=${now[$ino]:-$m}; [[ $t == d ]] && key=1
+  if [[ $opts == *h* && $link ]]; then [[ $t == d ]] || return; new=$old      # the link stays as it is, and so does what it leads to
+  elif [[ $me != 0 && $u != "$me" ]]; then (( theirs++ )) || their=$p; new=$old
+  else
+    if [[ ! ${done[$key,$old]} ]]; then
+      _owl_adjust $old ${key:-0} 0; naive=$new; _owl_adjust $old ${key:-0} $mask
+      w=$new; (( new & ~naive )) && [[ $modeopt ]] && odds[$key,$old]=1
+      _owl_adjust $w ${key:-0} $mask; (( new == w )) && same[$key,$old]=1; done[$key,$old]=$w   # is a second time without effect?
+    fi
+    new=${done[$key,$old]}
+    [[ ${odds[$key,$old]} ]] && odd=1
+    (( new & 02000 && me )) && ! _owl_member "$g" && new=$(( new & ~02000 ))   # Linux drops this bit when you are not in the file's group
+  fi
+  if (( new != old )); then
+    _owl_stuck && return; [[ ${now[$ino]} && $t == d ]] && (( new & 0100 && ! (old & 0100) )) && { why="$p changes twice here"; return; }
+    if [[ ${now[$ino]} || ! ${same[$key,$old]} ]]; then                    # only known at the end
+      [[ ${first[$ino]} ]] || { first[$ino]=$m; order+=("$ino"); _owl_shows; path[$ino]=$show; }
+    else
+      _owl_shows; chg+=("$show") ways+=("$what"); (( new & 2 && ! (new & 01000) )) && open=1
+    fi
+    now[$ino]=$new
+  fi
+  if [[ $t == f && ${same[$key,$m]} && ( $me == 0 || $u == "$me" ) ]] && (( now[$ino] ? now[$ino] == new : 1 )); then
+    been[$ino]=1; [[ $link ]] || (( new & 06000 )) || { like[$sig]=-; (( new != m )) && like[$sig]=$what; }
+  fi
+  [[ $t == d ]] || return
+  w=; if (( ! me )); then [[ $rec && ( $EUID -ne 0 ) && ! ( -r $p && -x $p ) ]] && more=1; return; fi
+  if [[ $u == "$me" ]]; then
+    (( new & 0100 )) || { if [[ $top ]]; then w=${real[k]}; else w=$(realpath -- "$p"); fi; shut[${w:-/}]=$p; w=1; }
+    (( new & 0400 )) || w=2
+    [[ $rec ]] || return
+    if [[ $w ]]; then
+      skip=$p; [[ $w == 1 ]] && _owl_empty "$p" || _owl_fails "$( (( new != old )) && echo "this closes $p to you too, so" || echo "$p is closed to you, so") chmod cannot go inside"
+    elif [[ ! -r $p || ! -x $p ]]; then more=1; fi                          # it opens by then, but for now nobody can look inside
+  elif [[ $rec && ! ( -r $p && -x $p ) ]]; then skip=$p; _owl_fails "you may not look inside $p"; fi
+}
+_owl_through() { # path : does it lead through a folder that is closed by then, by way of a link or ..?
+  local d=$1 f
+  while [[ $d == */* ]]; do
+    d=${d%/*}; for f in "${!shut[@]}"; do [[ ${d:-/} -ef $f ]] && { _owl_fails "${shut[$f]} is closed by then, so chmod cannot reach $1"; return 0; }; done
   done
-  if (( ${#args[@]} > 1 )); then _owl_once "${chg[@]:before}" || return; chg=("${chg[@]:0:before}" "${reply[@]}"); fi
-  what='permissions on'; [[ $mode =~ ^0?777$ && ${#chg[@]} -gt 0 ]] && warn+=("777 lets every user on this machine change them")
+  return 1
+}
+_owl_stuck() { # something you could change, but not written to either: a read-only disk, or a file locked with chattr
+  [[ ! -w $p && $t != l ]] && (( EUID == 0 || u == EUID && m & 0200 )) && why="$p cannot be changed: its disk is read-only, or the file is locked"
+}
+_owl_member() { [[ $groups ]] || groups=" $(command id -G) "; [[ $groups == *" $1 "* ]]; }   # are you in this group?
+_owl_dropped() { # dropped files, the first is drops, lose the setuid or setgid bit
+  (( ! dropped )) || warn+=("$drops$( (( dropped > 1 )) && echo " and $(( dropped - 1 )) more") will no longer run with the rights of its owner or group")
+}
+_owl_others() { # how many files belong to others
+  (( theirs )) || return; last=fail
+  if (( theirs == 1 )); then note+=("$their belongs to someone else, so $cmd will refuse it"); else note+=("$theirs of these belong to someone else, so $cmd will refuse them"); fi
+}
+
+_owl_chmod() {
+  needs=checked what='permissions on'
+  local w open= mode= modeopt= only= opts words=() mc=() rec= follow=H here=$PWD groups= theirs=0 their= odd= me=$EUID mask=$(( 8#$(umask) )) order=() ino old
+  local -A val=() shut=() now=() done=() same=() odds=() first=() path=()
+  [[ $root ]] && me=0 mask=$(( mask | 022 ))                                # sudo adds 022 to the umask
+  _owl_all "$@" || return
+  for w in "${reply[@]}"; do                                               # the mode is the first name, or something like -x anywhere
+    if [[ ! $only && $w == -?* && $w != -- && $w != *[!-+=,ugoarwxXst0-7]* ]]; then modeopt=1 mode+=${mode:+,}$w
+    else [[ $w == -- ]] && only=1; words+=("$w"); fi
+  done
+  _owl_options RcvfhHLP 'recursive/R changes/c verbose/v silent/f quiet/f dereference/D no-dereference/h preserve-root/p no-preserve-root/n reference/r:' "${words[@]}" || return
+  if [[ $opts == *[hHLPD]* ]] && [[ $(LC_ALL=C command chmod --help 2>/dev/null) != *--no-dereference* ]]; then
+    _owl_fails "the chmod on this computer is too old for -h, -H, -L, -P and --dereference"; return
+  fi
+  if [[ $opts == *r* ]]; then
+    [[ $modeopt ]] && { _owl_fails "chmod takes a mode or --reference, not both"; return; }
+    w=${val[r]}; [[ -e $w ]] || { _owl_missing "$w"; return; }
+    mode=$(stat -L -c %a -- "$w"); mc=(= 07777 $(( 8#$mode )) 07777 -)
+  else
+    [[ $modeopt ]] || { mode=${args[0]}; args=("${args[@]:1}"); }
+    [[ $mode || ${#args[@]} -gt 0 ]] || { last=fail; return; }
+    _owl_mode "$mode" || { _owl_fails "${mode:-an empty word} is not a mode, so chmod will refuse"; return; }
+  fi
+  (( ${#args[@]} )) || { last=fail; return; }
+  w=${opts//[!hD]/}; w=${w: -1}; opts=${opts//[hD]/}$w; w=${opts//[!HLP]/}    # the last one counts
+  if [[ $opts == *R* ]]; then
+    rec=-noleaf; follow=${w: -1}; follow=${follow:-H}
+    [[ $follow == P && $opts == *D* ]] && { _owl_fails "chmod -R --dereference needs -H or -L"; return; }
+    w=${opts//[!pn]/}; [[ ${w: -1} == p ]] && for w in "${args[@]}"; do [[ $w -ef / ]] && { why="--preserve-root with / is not covered yet"; return; }; done
+  fi
+  _owl_enough; _owl_walk _owl_chmod_one "${args[@]}"; [[ $why ]] && return
+  _owl_others
+  [[ $odd ]] && last=fail                                                   # the umask holds some of it back, and chmod calls that an error
+  for ino in "${order[@]}"; do
+    (( now[$ino] == first[$ino] )) && continue
+    chg+=("${path[$ino]}"); (( now[$ino] & 2 && ! (now[$ino] & 01000) )) && open=1
+  done
+  [[ $open ]] && warn+=("${mode:-this} lets every user on this machine change them")
 }

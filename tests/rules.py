@@ -69,7 +69,7 @@ def check(name, src):
             return f'git {option}'
         return f'{first} {option}' if name in ('find', 'tee') else first.replace(name, f'{name} {option}', 1)
 
-    options = [(o, good) for key, good in (('options', True), ('declined', False)) for o in top[key].split(', ')]
+    options = [(o, good) for key, good in (('options', True), ('declined', False)) for o in top[key].split(', ') if o != 'none']
     lines = [c for c, _ in shows] + [line(o) for o, _ in options]
     folder = tempfile.mkdtemp(prefix='bashowl-rule-')
     env = dict(PATH=os.environ['PATH'], LANG='C.UTF-8', HOME='/home/you')

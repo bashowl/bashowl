@@ -134,7 +134,8 @@ For each box, the check is the list "When a command is finished" in CONTRIBUTING
 says "yes" for them.
 
 - [ ] `rm`, `rmdir`, `unlink`, `shred`, `mv`, `cp`, `install`, `ln` with all options, among them `cp -u -b --parents`, `mv -u -b` and `ln -sf`.
-- [ ] `chmod`, `chown`, `chgrp`, `touch`, `mkdir`, `mktemp`, `mkfifo`, `mknod`, `truncate`.
+- [ ] `chmod`, `chown`, `chgrp`, `touch`, `mkdir`, `mktemp`, `mkfifo`, `mknod`, `truncate`. They have previews, and the random tests also
+  run them with `sudo` and as root. What is missing is the sudo box in 0.6: behind `sudo -u NAME` they say "no preview".
 - [ ] `tar`: unpacking with `--strip-components` and only some files, and making or adding to an archive. Today `tar cf old.tar x` says nothing.
 - [ ] `rsync`, with `--delete`, and `patch`.
 - [ ] `find -delete` and `-fprint`, and `sed` with all options, among them `sed -f -z`.

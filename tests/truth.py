@@ -15,7 +15,7 @@ rows that stand under it, and do what they say. The container has no network, an
 computer except one new folder under /tmp and the plugin, which it cannot change.
 """
 
-import argparse, atexit, collections, concurrent.futures, hashlib, os, random, re, shutil, stat, subprocess, sys, tempfile
+import argparse, atexit, collections, concurrent.futures, hashlib, inspect, json, os, random, re, shutil, stat, subprocess, sys, tempfile
 import images, rules
 
 ap = argparse.ArgumentParser(formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
@@ -23,6 +23,7 @@ ap.add_argument('count', type=int)
 ap.add_argument('--seed', type=int, default=random.randrange(10**6))
 ap.add_argument('--image', default='')
 ap.add_argument('--removals', action='store_true')
+ap.add_argument('--only', default='', help='only these commands, as in chmod,chown')
 ap.add_argument('--made-up', action='store_true', help='only random commands, without the fixed list of old mistakes')
 ap.add_argument('--show', type=int, default=12, help='how many misses to print')
 A = ap.parse_args()
@@ -62,6 +63,8 @@ if A.image:
             'localhost',  # sudo complains about a name it can't look up
             '--user',
             f'{USER}:{GROUP}',
+            '--group-add',  # a second group, which chgrp may give files to
+            '100',
             *keep,
             '-v',
             f'{TOP}:{TOP}:z',
@@ -83,7 +86,7 @@ if ROOT:
         PLUGIN = shutil.copytree(SRC, TOP + '/plugin')  # nobody may not be allowed to look inside root's folders
     os.chown(TOP, USER, GROUP)
     socket = '/var/run/docker.sock'
-    os.setgroups([os.stat(socket).st_gid] if INSIDE and os.path.exists(socket) else [])
+    os.setgroups([os.stat(socket).st_gid] if INSIDE and os.path.exists(socket) else [100])
     os.setgid(GROUP)
     os.setuid(USER)
     os.environ['HOME'] = TOP
@@ -179,31 +182,53 @@ def tree(d, full=False):  # full: every file is there and nothing is locked, for
         os.symlink('no/where', d + '/other/lost')
 
 
-def snap(d):
+def snap(d):  # type, content, mode, owner, group and size of everything
     o = {}
 
     def look(p, k):
-        m = os.lstat(p).st_mode
+        st = os.lstat(p)
+        m = st.st_mode
         keep = m & 0o7777
+        own = (st.st_uid, st.st_gid, st.st_size if stat.S_ISREG(m) else 0)
         if stat.S_ISLNK(m):
-            o[k] = ('l', os.readlink(p), 0)
+            o[k] = ('l', os.readlink(p), 0, *own)
+            return
+        if not stat.S_ISDIR(m) and not stat.S_ISREG(m):  # opening a pipe would wait forever
+            o[k] = ('p', str(st.st_rdev), keep, *own)
             return
         need = 0o700 if stat.S_ISDIR(m) else 0o400
-        if keep & need != need:
+        mine = st.st_uid == os.geteuid()
+        if keep & need != need and mine:
             os.chmod(p, keep | need)  # look inside locked things, then lock them again
         if stat.S_ISDIR(m):
-            o[k] = ('d', '', keep)
-            for n in sorted(os.listdir(p)):
+            o[k] = ('d', '', keep, *own)
+            for n in sorted(os.listdir(p)) if mine or os.access(p, os.R_OK | os.X_OK) else []:
                 look(os.path.join(p, n), os.path.join(k, n))
         else:
-            o[k] = ('f', hashlib.md5(open(p, 'rb').read()).hexdigest(), keep)
-        if keep & need != need:
+            o[k] = ('f', hashlib.md5(open(p, 'rb').read()).hexdigest() if mine or os.access(p, os.R_OK) else '?', keep, *own)
+        if keep & need != need and mine:
             os.chmod(p, keep)
 
     for n in sorted(os.listdir(d)):
         if n != '.git':
             look(os.path.join(d, n), n)
     return o
+
+
+def root_snap(d):  # the same seen by root, who can look everywhere
+    code = 'import hashlib, json, os, stat, sys\n' + inspect.getsource(snap) + 'print(json.dumps(snap(sys.argv[1])))'
+    run = subprocess.run([*INSIDE, 'sudo', 'python3', '-c', code, d], capture_output=True, text=True, errors='surrogateescape', check=True)
+    return {k: tuple(v) for k, v in json.loads(run.stdout).items()}
+
+
+# For touch: when each of these was read and written last. First it can give each its own old times, so that every change shows.
+TIMES = """
+import json, os, sys
+names = [os.path.join(sys.argv[1], x) for x in sys.stdin.read().split(chr(0))]
+for i, p in enumerate(names if sys.argv[2] else []):
+    os.utime(p, (10**9 + i, 10**9 + 99 * i + 9), follow_symlinks=False)
+print(json.dumps([(s.st_atime_ns, s.st_mtime_ns) for s in map(os.lstat, names)]))
+"""
 
 
 # The engine uses these names too, so they check that $p means the user's p.
@@ -324,17 +349,26 @@ FREE = ' # clean.requireForce=false'  # one() then sets this in the scratch repo
 
 def cmd():
     k, c = one_cmd()
-    if k in ('mv', 'cp', 'sed', 'chmod', 'tar', 'dd', 'rm', 'find') and R.random() < 0.25:  # does it end with an error?
+    if k in EXACT and OURS and R.random() < 0.2 and not c.startswith('TMPDIR'):  # root may do more, and sees more
+        c = 'sudo ' + c
+    if k in ('mv', 'cp', 'sed', 'tar', 'dd', 'rm', 'find', *EXACT) and R.random() < 0.25:  # does it end with an error?
         c += R.choice([' && ', ' || ']) + 'echo hi > after'
     return k, c
 
 
+# These say exactly what changes: a file that already has the mode or the owner isn't named. They are also tried with sudo and as root.
+MODES = ['600', '600', '644', 'a-x', '755', 'a+x', 'g-w', '777', '-x', 'go=', '700', '0644', 'u=rwX,go=', 'u-x', 'a-r', '+w', 'g=u', '000', 'u+s']
+MODES += ['-w', '+x', '=755', 'u=g', 'o=u-w', 'g+s', '1777', '2755', '00755', 'a=,u+rw', '-r', '+X', 'u+x,g=u,o-rwx', '+t', 'ug=rw', 'u+rwx', '8', 'u+z', 'a-st']
+EXACT = ('chmod', 'chown', 'chgrp', 'touch', 'mkdir', 'mktemp', 'mkfifo', 'mknod', 'truncate')
+
+
 def one_cmd():
     k = R.choice(
+        A.only.split(',') if A.only else
         ['mv'] * 3
         + ['cp'] * 3
         + ['sed'] * 3
-        + ['chmod', 'chmod', 'tar', 'redir', 'redir', 'chain', 'two', 'two', 'dd', 'tee']
+        + ['chmod', 'chmod', 'chown', 'chown', 'chgrp', 'touch', 'touch', 'mkdir', 'mkdir', 'mktemp', 'mkfifo', 'mknod', 'truncate', 'truncate', 'tar', 'redir', 'redir', 'chain', 'two', 'two', 'dd', 'tee']
         + (['git'] * 2 if GIT else [])
         + (['rm'] * 5 + ['find'] * 3 + (['clean'] if GIT else []) if A.removals else [])
     )
@@ -366,7 +400,7 @@ def one_cmd():
             return k, 'sed ' + mix(opts, files)
         return k, 'sed ' + mix(opts, [R.choice(scripts)] + files)
     if k == 'chmod':
-        mode = R.choice(['600', '600', '644', 'a-x', '755', 'a+x', 'g-w', '777', '-x', 'go=', '700', '0644', 'u=rwX,go=', 'u-x', 'a-r', '+w', 'g=u', '000', 'u+s'])
+        mode = R.choice(MODES)
         words = [mode] + names([1, 1, 2])
         if R.random() < 0.15:  # a folder that closes before its files are reached, or after
             d = R.choice(['src', 'build', 'docs', 'src/inc'])
@@ -375,7 +409,34 @@ def one_cmd():
                 words[1:] = words[:0:-1]
         if R.random() < 0.05:
             R.shuffle(words)
-        return k, 'chmod ' + mix(options(['-R', '-R', '-v', '-c', '-f', '--recursive', '--verbose', '--quiet'], ['-h', '-H', '-L', '-P', '--reference=a.log']), words)
+        return k, 'chmod ' + mix(options(['-R', '-R', '-v', '-c', '-f', '--recursive', '--verbose', '--quiet'], ['-h', '-H', '-L', '-P', '--reference=a.log', '--reference src', '--rec', '--dereference', '--preserve-root']), words)
+    if k in ('chown', 'chgrp'):
+        me = R.choice([str(USER), '+%d' % USER])
+        group = R.choice([str(GROUP), '100', '100', 'users', 'daemon', '1', 'nosuch', ''])
+        who = group if k == 'chgrp' else R.choice([me, me, 'daemon', 'nosuch', f'{me}:{group}', f'{me}:{group}', f':{group}', f':{group}', ':', 'daemon:', 'daemon:users', f'{USER}:', "''", '1.1'])
+        often = ['-R', '-R', '-v', '-c', '-f', '-h', '--recursive', '--verbose', '--silent', '--no-dereference']
+        rare = ['-H', '-L', '-P', '--reference=a.log', '--dereference', '--ref=src', f'--from={USER}', f'--from={USER}', '--from=:100', '--from 1:1', '--preserve-root']
+        return k, k + ' ' + mix(options(often, rare), [who or "''"] + names([1, 1, 2]))
+    if k == 'touch':
+        when = ['-t 202001010000', '-t 0101010101.30', '-t 13010101', "-d '2020-01-01 12:00'", "-d '1 day ago'", '-d nonsense', '-r a.log', '--reference=src', '-r nofile', '--time=mtime', '--time acc', '-h', '--no-dereference', '--no-cr']
+        files = names([1, 1, 2]) + R.choice([[], ['new.txt'], ['new.txt', './new.txt'], ['nodir/x'], ['new/'], ['other/lost'], ['a.log/x'], ['-'], ['src/new', 'link/new']])
+        return k, 'touch ' + mix(options(['-a', '-m', '-c', '-c', '-f', '--no-create'] + when[:4], when), files)
+    if k in ('mkdir', 'mkfifo'):
+        fresh = ['new', 'new', './new', 'new/sub', 'new/sub/deep', 'new/', 'src/new', 'link/new', 'nodir/../new', 'src/../new', 'new/.', 'src/inc/x/y', 'lost/x', 'a.log/x', "'my new'", '-- -new', 'x{1,2}', '~+/new', "''"]
+        l = [R.choice([any_, lambda: R.choice(fresh), lambda: R.choice(fresh), lambda: R.choice(fresh)])() for _ in range(R.choice([1, 1, 2, 2, 3]))]
+        l.sort(key=lambda x: x.startswith('-- '))
+        often = ['-p', '-p', '-v', '--parents', '--verbose'] if k == 'mkdir' else []
+        return k, k + ' ' + ' '.join(options([*often, '-m ' + R.choice(MODES), '--mode=' + R.choice(MODES)], ['-Z', '-pm700', '-x', '--context']) + l)
+    if k == 'mktemp':
+        l = R.choice([[], ['new.XXXX'], ['new.XXXX'], ['src/XXX'], ['nodir/fXXXX'], ['aXXXb'], ['aXX'], ['XXXX.log'], ['new'], ['a', 'b'], ['link/aXXXXXXXX']])
+        return k, 'mktemp ' + mix(options(['-d', '-d', '-q', '-t', '-p src', '-p docs', '--directory', '--tmpdir'], ['-u', '--suffix=.x', '--suffix .c', '--tmpdir=build', '-p nodir', "-p ''", '--dry-run']), l)
+    if k == 'mknod':
+        l = [R.choice(['new', 'new', 'src/new', 'nodir/x', 'a.log', 'lost', 'link/new']), *R.choice([['p'], ['p'], ['p'], ['pipe'], ['c', '1', '3'], ['b', '7', '0'], ['p', '1', '2'], ['c'], ['z', '1', '1'], ['c', '08', '1'], []])]
+        return k, 'mknod ' + mix(options(['-m ' + R.choice(MODES), '--mode=600'], ['-Z']), l)
+    if k == 'truncate':
+        size = R.choice(['0', '0', '5', '100', '1K', '2kB', '+10', '-10', '-1M', "'<50'", "'>50'", '/64', '%64', '%1K', '/0', '010', '5x', "''", '+1KiB', "' 7'", "'<-5'", '0x10'])
+        files = names([1, 1, 2]) + R.choice([[], [], ['new.bin'], ['new.bin', './new.bin'], ['nodir/x'], ['new/'], ['a.log/x'], ['hard.log', 'b.log']])
+        return k, 'truncate ' + mix([R.choice(['-s ' + size, '-s' + size, '--size=' + size])] * (R.random() < 0.95) + options(['-c', '--no-create'], ['-r a.log', '--reference=notes.txt', '-r nofile', '-o', '-s 3']) * (R.random() < 0.5), files)
     if k == 'tar':
         f, z = R.choice([('t.tar', ''), ('t.tar', ''), ('t.tgz', 'z')])
         if R.random() < 0.6:  # as separate words, in any order
@@ -637,6 +698,141 @@ KNOWN = {
         'chmod -R 700 link/',
         'chmod 700 link link/',
         'chmod -v 700 link/. link',
+        'chmod -h 600 a.log link.txt notes.txt link src',
+        'chmod 644 a.log b.log',  # has it already, so nothing changes
+        'chmod 600 a.log; echo hi >> b.log',
+        'chmod u=g,g=u a.log ./a.log hard.log b.log',
+        'chmod g+X,u+x a.log ./a.log',
+        'chmod -R a=,u+rw link src//',
+        'chmod -R u+rwX,go= src link',
+        'chmod g=u link/main.c src/main.c',
+        'chmod -R -x src || cp a.log new.txt',
+        'chmod 1755,u+x a.log',
+        'chmod 00755 src',
+        'chmod 01777 docs && echo hi > after',
+        'chmod =600 a.log',
+        'chmod u=x8 a.log || cp a.log new.txt',
+        'chmod 600 closed a.log',
+        'chmod 644 lost || cp a.log new.txt',
+        'chmod -R 700 link',
+        'chmod --ref=src a.log',
+        'chmod --re=src a.log || cp a.log new.txt',
+        'chmod +w a.log --reference=src || cp a.log new.txt',
+        'chmod 600 /etc/passwd || cp a.log new.txt',
+        'chmod 600 a.log /etc/passwd || cp a.log new.txt',
+    ],
+    'chown': [
+        'chown 1 a.log || cp a.log new.txt',
+        'chown : a.log && cp a.log new.txt',
+        "chown '' a.log && cp a.log new.txt",
+        'chown : /etc/passwd && cp a.log new.txt',
+        f'chown {USER} /etc/passwd || cp a.log new.txt',
+        f'chown {USER}:{GROUP} -R . && cp a.log new.txt',
+        f'chown {USER}: a.log || cp a.log new.txt',
+        'chown 1x a.log || cp a.log new.txt',
+        'chown 4294967295 a.log || cp a.log new.txt',
+        'chown :99999999999 a.log || cp a.log new.txt',
+        'chown -h -R : lost && cp a.log new.txt',
+        'chown : lost || cp a.log new.txt',
+        'chown -R --dereference : src || cp a.log new.txt',
+        'chown --from=1 2 a.log && cp a.log new.txt',
+        'chown nobody || cp a.log new.txt',
+        'chown --reference=b.log a.log && cp a.log new.txt',
+        'chown --reference=b.log || cp a.log new.txt',
+    ],
+    'chgrp': [
+        'chgrp 1 a.log || cp a.log new.txt',
+        "chgrp '' a.log lost || cp a.log new.txt",
+        f'chgrp -h -R {GROUP} . && cp a.log new.txt',
+        'chgrp 1x a.log || cp a.log new.txt',
+    ],
+    'touch': [
+        'touch a.log ./a.log new ./new',
+        'touch lost nowhere',
+        'touch lost other/lost || echo hi > after',
+        'touch new/ || echo hi > after',
+        'touch nodir/../new || echo hi > after',
+        'touch new new/x || echo hi > after',
+        'touch -c new a.log/x nodir/x || echo hi > after',
+        'touch -c new nodir/x && echo hi > after',
+        'touch -h new || echo hi > after',
+        'touch -h lost link.txt chain',
+        'touch -a b.log src',
+        'touch closed',
+        'touch -m /etc/passwd || echo hi > after',
+        'touch -t 02301200 a.log || echo hi > after',
+        'touch -t 3501011200.30 a.log',  # not after 2038, which Python can't read on 32 bits
+        'touch -t 01011200 -d now a.log || echo hi > after',
+        'touch -r a.log -d yesterday a.log',
+        'touch -r a.log a.log',
+        'touch -r nofile a.log new || echo hi > after',
+        'touch --time=acc a.log',
+        'touch --time=x a.log || echo hi > after',
+        "touch '' || echo hi > after",
+        'touch - && echo hi > after',
+        'touch *.zip',
+        "touch 'x[$(touch pwned)]' './x[$(touch pwned)]' 'x]y'",
+        'touch --help && echo hi > after',
+    ],
+    'mkdir': [
+        'mkdir new new/a new',
+        'mkdir new/a new',
+        'mkdir -p new/a/b new/c other/docs/x',
+        'mkdir -p new/ new/. src/./x',
+        'mkdir new/. || cp a.log new.txt',
+        'mkdir src/. || cp a.log new.txt',
+        'mkdir -p src a.log || cp a.log new.txt',
+        'mkdir -p a.log/x new || cp a.log new.txt',
+        'mkdir -p lost/x || cp a.log new.txt',
+        'mkdir lost/ || cp a.log new.txt',
+        'mkdir -p other/../new/x link/new src/new',
+        'mkdir -m 0 new new/x || cp a.log new.txt',
+        'mkdir -pm 0 new/x new/x/y || cp a.log new.txt',
+        'mkdir -m 9 new || cp a.log new.txt',
+        'mkdir -m u=rwx,go= new',
+        "mkdir -p '' new || cp a.log new.txt",
+        "mkdir -p 'a]/$(touch pwned)b/c' 'a]/$(touch pwned)b/d' 'x[$(touch pwned)]'",
+        "mkdir 'x[$(touch pwned)]' 'x[$(touch pwned)]/new'",
+        'mkdir -p ///tmp//. && cp a.log new.txt',
+    ],
+    'mkfifo': ['mkfifo new ./new src/new link/new', 'mkfifo lost || cp a.log new.txt', 'mkfifo new/ || cp a.log new.txt', 'mkfifo -m u+s new || cp a.log new.txt'],
+    'mknod': ['mknod new p', 'mknod new c 1 3 || cp a.log new.txt', *(['sudo mknod new c 1 3 && cp a.log new.txt', 'sudo mknod -m 600 new b 7 0 || cp a.log new.txt'] if OURS else []), 'mknod new p 1 || cp a.log new.txt', 'mknod a.log p || cp a.log new.txt', 'mknod new || cp a.log new.txt'],
+    'mktemp': [
+        'mktemp',
+        'mktemp -d',
+        'mktemp -p src -d XXXX.d',
+        'mktemp -p src -p docs',
+        'mktemp -t newXXX',
+        'mktemp aXXXb.XXc || cp a.log new.txt',
+        'mktemp --suffix= aXXXc || cp a.log new.txt',
+        'mktemp -u nodir/XXX && cp a.log new.txt',
+        'mktemp nodir/XXX || cp a.log new.txt',
+        'mktemp -p src /XXX || cp a.log new.txt',
+    ],
+    'truncate': [
+        'truncate -s 5 a.log ./a.log new ./new',
+        'truncate -s -9 b.log hard.log',
+        'truncate -s +9 a.log src/../a.log',
+        "truncate -s '<9' a.log new",
+        "truncate -s '>999999' a.log new",
+        'truncate -s /9 a.log',
+        'truncate -s %7K a.log',
+        'truncate -s 0 link.txt chain notes.txt',
+        'truncate -s 0 lost nowhere',
+        'truncate -s 0 src new || cp a.log new.txt',
+        'truncate -cs 0 new nodir/x && cp a.log new.txt',
+        'truncate -cs 0 a.log/x || cp a.log new.txt',
+        'truncate -r a.log b.log new',
+        'truncate -r a.log -s 5 b.log || cp a.log new.txt',
+        'truncate -r a.log -s +5 b.log',
+        'truncate -s 010 a.log',
+        'truncate -s 0x1 a.log || cp a.log new.txt',
+        'truncate -s /0 a.log || cp a.log new.txt',
+        'truncate a.log || cp a.log new.txt',
+        'truncate -s 0 a.log; echo hi >> b.log',
+        'truncate -s 1MB a.log',
+        'truncate -s K a.log',
+        "truncate -s 7 'x[$(touch pwned)]' a.log './x[$(touch pwned)]'",
     ],
     'in front': [  # words that stand before the command, or hold it
         'builtin mv a.log c.log',
@@ -824,7 +1020,12 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         'cp -rn docs docs/ .',
         'cp -n a.log b.log && cp a.log new.txt',
     ],
-    'chmod': ['chmod g=u src src/main.c', 'chmod -h 600 a.log'],
+    'chown': ['chown --from=1 --from=2 3 a.log', f'chown -hHR {USER} notes.txt link.txt'],
+    'chgrp': [f'chgrp -hHR {GROUP} ~+/notes.txt *.txt', f'chgrp -hR -L {GROUP} notes.txt link.txt'],
+    'touch': ['touch -t 01010101 -t 01010102 a.log', 'touch -t 01010101.60 a.log'],
+    'mkdir': ['mkdir -p new/../x', 'mkdir --context=x new'],
+    'mktemp': ['TMPDIR=src mktemp'],
+    'truncate': ['truncate -o -s 1 a.log', 'truncate -s 99T a.log', 'truncate -s 0 closed', 'truncate -s 1 -s 2 a.log'],
     'rm': [
         'rm -r src src/../a.log',
         'rm link link/main.c',
@@ -880,6 +1081,31 @@ KNOWN_SHUT = {  # And these in a folder where build is read-only
     'mv': ['mv build/tmp// docs', 'mv build/tmp// build/tmp .'],
     'sed': ['sed -i s/zzz/y/ build/a.log || cp a.log new.txt'],
 }
+KNOWN_SETUID = {  # a.log runs with the rights of its owner and group. Linux ends that on a write, even when nothing else changes
+    'truncate': [
+        "truncate -s '>1' a.log",
+        'truncate -cr a.log ./a.log link.txt',
+        "truncate -s '>1' --no-create .//a.log *.log",
+        'truncate -s 5 a.log',
+        "truncate -s '>1' b.log",
+    ],
+}
+KNOWN_CLOSED = {  # And these in a folder where nobody may look inside src: what is in it only seems not to exist
+    'chmod': ['chmod 600 src/main.c', 'chmod 600 src/nofile a.log'],
+    'chown': ['chown 1 src/main.c'],
+    'touch': ['touch src/main.c', 'touch -c src/nofile'],
+    'mkdir': ['mkdir src/inc', 'mkdir -p src/inc/new'],
+    'mkfifo': ['mkfifo src/new'],
+    'mktemp': ['mktemp src/XXX'],
+    'truncate': ['truncate -s 0 src/main.c', 'truncate -cs 0 src/nofile'],
+    'mv': ['mv src/main.c new'],
+    'cp': ['cp src/main.c new'],
+    'tee': ['echo hi | tee src/main.c a.log'],
+}
+KNOWN_OPENED = {  # But this opens it, and this is refused
+    'chmod': ['chmod -R 700 src', 'chmod -R g=u src || cp a.log new.txt'],
+    'chown': [f'chown -R {USER} src || cp a.log new.txt'],
+}
 
 
 ME = dict(
@@ -899,15 +1125,15 @@ def examples():  # the ones in the rules. What is outside their folder, or needs
         for c, rows in rules.examples(top) if GIT or name != 'git' else []:
             D = f'{TOP}/example-{len(os.listdir(TOP))}'
             os.makedirs(D)
-            run = top['kind'] == '1' and not re.search(r'''sudo|~|\$\w|\.\.|(^|[\s='"<>])/(?!dev/null)''', c)
+            run = top['kind'] == '1' and not re.search(r'''sudo|~|\$\w|\.\.|(^|[\s='"<>])/(?!dev/null)''', c) and not any(' /tmp/' in r for r in rows)
             yield 'clean' if c.startswith('git clean') else name, c, D, [], [], (top['folder'], rows, run)
 
 
-def sh(d, script, *a, answer=''):  # the "|| exit" matters: never run a command anywhere but in its scratch folder
+def sh(d, script, *a, answer='', root=False, env={}):  # the "|| exit" matters: never run a command anywhere but in its scratch folder
     c = ['bash', '--norc', '-c', 'cd -- "$1" || exit\nshift\n' + script + '\nwait', 'x', d, *a]
     if INSIDE:
         return subprocess.run(
-            [*INSIDE[:2], '-i', *[x for k, v in ME.items() for x in ('-e', f'{k}={v}')], *INSIDE[2:], *c],
+            [*INSIDE[:2], '-i', *[x for k, v in (ME | env).items() for x in ('-e', f'{k}={v}')], *INSIDE[2:], *(['sudo', '-E'] if root else []), *c],
             capture_output=True,
             text=True,
             errors='surrogateescape',
@@ -915,7 +1141,7 @@ def sh(d, script, *a, answer=''):  # the "|| exit" matters: never run a command 
         )
     return subprocess.run(
         c,
-        env=dict(PATH=os.environ['PATH'], **ME),
+        env=dict(PATH=os.environ['PATH'], **ME | env),
         capture_output=True,
         text=True,
         errors='surrogateescape',
@@ -934,16 +1160,28 @@ def prepare(turn):  # everything random happens here, in order, so that a seed g
         LOCKED[:] = held
     locked = [] if k in ('git', 'clean') else LOCKED[:]
     LOCKED.clear()
+    if k in EXACT:  # some files with the setuid bit, and some of somebody else, which only root can make
+        edits = []
+        for _ in range(R.choice([0, 0, 1, 2])):
+            p = f'{D}/{R.choice(F + S + ["src", "src/inc", "build"])}'
+            if os.path.exists(p):
+                locked.append((p, R.choice([0o2755, 0o700, 0o1777] if os.path.isdir(p) else [0o4755, 0o6755, 0o2755, 0o2644, 0o700])))
+        for _ in range(R.choice([0, 0, 1, 2])):
+            p = f'{D}/{R.choice(F + S + ["src", "src/inc", "build/tmp", "docs"])}'
+            if OURS and os.path.exists(p):
+                edits.append((p, R.choice(['1:1', f'1:{GROUP}', f'{USER}:1', '1:100']), R.choice(['', '', '666', '700', '4755', '2777'])))
+        if OURS and k != 'mktemp' and R.random() < 0.12:
+            edits.append(('root', '', ''))
     return k, c, D, edits, locked, ''
 
 
-def known(lines, wanted, shut=''):
+def known(lines, wanted, shut='', mode=0o555):
     for k, c in [(k, c) for k in lines for c in lines[k] if (A.removals or k not in KNOWN_REMOVALS) and (GIT or k != 'git')]:
         D = f'{TOP}/known-{len(os.listdir(TOP))}'
         tree(D, full=True)
         if k == 'tar':
             tree(D + '-packed', full=True)
-        yield k, c, D, [True, True], [(f'{D}/{shut}', 0o555)] if shut else [], wanted
+        yield k, c, D, [] if k in EXACT else [True, True], [(f'{D}/{shut}', mode)] if shut else [], wanted
 
 
 def one(job):
@@ -985,24 +1223,30 @@ def one(job):
             shutil.move(f'{D}-packed/{a}', f'{D}/{a}')
     for p, m in locked:
         os.chmod(p, m)
-    a = snap(D)
+    root = k in EXACT and ('root', '', '') in edits
+    for p, who, m in edits if k in EXACT else []:
+        if who:
+            subprocess.run([*INSIDE, 'sudo', 'sh', '-c', 'chown "$1" "$2"; [ ! "$3" ] || chmod "$3" "$2"', 'x', who, p, m], check=True)
+    env = dict(HOME='/home/you') if example else dict(TMPDIR='./docs') if k == 'mktemp' else {}
+    look = root_snap if k in EXACT and OURS and not example and (root or edits or 'sudo ' in c) else snap
+    a = look(D)
     bare = f'unset {" ".join(V)}\n' if example else ''  # an example knows no names but those that are always there
     on = f'{bare}enable -f {PLUGIN}/bashowl.so bashowl && bashowl on {PLUGIN}/engine.bash && '
-    out = sh(D, on + 'BASHOWL_RAW=1 && bashowl explain "$1"', c).stdout
+    out = sh(D, on + 'BASHOWL_RAW=1 && bashowl explain "$1"', c, root=root, env=env).stdout
     if example:
-        shown = sh(D, on + 'bashowl explain "$1"', c).stdout.splitlines()
+        shown = sh(D, on + 'bashowl explain "$1"', c, env=env).stdout.splitlines()
         if not rules.same(rows, shown):
             return k, 'wrong', a != snap(D), c, f'the example should show {rows}, but shows {shown}'
         if not real:
             return k, 'asked', a != snap(D), c, ''
-    b = snap(D)
+    b = look(D)
     if 'something went wrong' in out:
         return k, 'wrong', a != b, c, 'the preview broke: ' + out.strip().replace('\n', ' | ')
     base = re.match(r'(?:(?:builtin|command) )?cd (\S+)', c)
     base = base[1] if base and os.path.isdir(f'{D}/{base[1]}') else ''
 
     def norm(x):  # one name for each file, also when the path goes through a link to a folder
-        if x.endswith('/.') or k == 'chmod' and x.endswith('/'):  # link/. is the folder itself
+        if x.endswith('/.') or k in EXACT and x.endswith('/'):  # link/. is the folder itself
             return os.path.relpath(os.path.realpath(os.path.join(D, base, x)), os.path.realpath(D))
         d, n = os.path.split(os.path.normpath(os.path.join(D, base, x)))
         return os.path.relpath(os.path.join(os.path.realpath(d), n), os.path.realpath(D))
@@ -1031,12 +1275,22 @@ def one(job):
         return k, 'declined', a != b, c, ''
     if refuse or wanted == 'declined':
         return k, 'wrong', a != b, c, f'this should {"not " if refuse else ""}be declined: ' + out.strip()
-    first = {x: os.lstat(f'{D}/{x}').st_ino for x in a}
-    asked = re.search('(rm: (remove|descend into)|(mv|cp): (overwrite|replace|unwritable)) ', sh(D, bare + c, answer='y\n' * 99).stderr)
-    e = snap(D)
+    first = {x: os.lstat(f'{D}/{x}').st_ino for x in a if os.path.lexists(f'{D}/{x}')}
+    times = lambda set_: [tuple(x) for x in json.loads(
+        subprocess.run([*INSIDE[:2], '-i', *INSIDE[2:], 'sudo', '-E'][: 99 if look is root_snap else 0] + ['python3', '-c', TIMES, D, set_], input='\0'.join(a), capture_output=True, text=True, errors='surrogateescape', check=True).stdout)]
+    was = dict(zip(a, times('1'))) if k == 'touch' else {}
+    asked = re.search('(rm: (remove|descend into)|(mv|cp): (overwrite|replace|unwritable)) ', sh(D, bare + c, answer='y\n' * 99, root=root, env=env).stderr)
+    then = dict(zip(a, times(''))) if k == 'touch' else {}
+    e = look(D)
     gone = {x for x in a if x not in e}
     fresh = {x for x in e if x not in a}
-    diff = {x for x in e if x in a and a[x] != e[x] and not (a[x][0] == e[x][0] == 'd' and k != 'chmod')}
+    diff = {x for x in e if x in a and a[x] != e[x] and not (a[x][0] == e[x][0] == 'd' and k not in EXACT)}
+    if k == 'touch':  # a folder's time also changes when something new is in it
+        diff = {x for x in a if was[x] != then[x] and (x in chg or not any(os.path.dirname(y) == x for y in fresh))}
+        diff -= {x for x in diff - chg if a[x][0] in 'ld' and was[x][1] == then[x][1]}  # and a wildcard or a link that is followed counts as reading
+    for x in [x for x in made if 'XXX' in x]:  # mktemp makes up the letters
+        like = re.escape(x[: x.rindex('XXX')].rstrip('X')) + '[0-9A-Za-z]' * (len(x[: x.rindex('XXX') + 3]) - len(x[: x.rindex('XXX')].rstrip('X'))) + re.escape(x[x.rindex('XXX') + 3 :])
+        made = made - {x} | {y for y in fresh if re.fullmatch(like, y)}
     if twice:
         return k, 'wrong', a != b, c, f'counted twice: {sorted(twice)}'
     if bool(asked) != ('it will ask' in out):
@@ -1045,19 +1299,23 @@ def one(job):
         if ('after' in made) != ('after' in fresh) and 'only if the part before || fails' not in out:
             return k, 'wrong', a != b, c, f'the part at the end {"ran" if "after" in fresh else "did not run"}, the preview says otherwise'
         made.discard('after'), fresh.discard('after')
-    diff -= {x for x in diff - chg if any(first[x] == first.get(y) for y in chg)}  # another name of a file that was named
+    diff -= {x for x in diff - chg if x in first and any(first[x] == first.get(y) for y in chg)}  # another name of a file that was named
     if k == 'git':
         good = (gone | fresh | diff) == chg
-    elif k == 'chmod':  # a file may already have had the right mode: setting it once more must change nothing
-        mode = next((w for w in c.split()[1:] if re.fullmatch(r'\d+|[ugoa]*[-+=][rwxXstugo,=]*', w) and w not in ('--', '-c')), '')
-
-        def again(x):
-            for i in range(x.count('/')):  # its folder may be closed by now
-                os.chmod(D + '/' + '/'.join(x.split('/')[: i + 1]), 0o700)
-            os.chmod(f'{D}/{x}', e[x][2])
-            return not subprocess.run(['chmod', '--', mode, f'{D}/{x}'], capture_output=True).returncode and os.lstat(f'{D}/{x}').st_mode & 0o7777 == e[x][2]
-
-        good = not gone and not fresh and diff <= chg and all(x in a and (x in diff or again(x)) for x in chg)
+    elif k in EXACT:
+        good = not dele and made == fresh and (chg <= diff if '\nmore\n' in '\n' + out else chg == diff)
+        for l in out.splitlines():  # also how each one changes
+            z = l.split('\t')
+            if good and z[0] == 'chg' and z[2] != 'the end of' and k in ('chmod', 'chown', 'chgrp', 'truncate'):
+                o, n = a[norm(z[1])], e[norm(z[1])]
+                if k == 'truncate':
+                    good = z[2].startswith('permissions on' if n[5] == o[5] and o[2] != n[2] else 'the length' if n[5] > o[5] else 'cuts' if n[5] else 'empties')
+                elif k == 'chmod':
+                    good = z[2] == 'permissions on' and o[2] != n[2]
+                else:
+                    good = z[2] == {(0, 0): 'permissions on', (1, 0): 'the owner of', (0, 1): 'the group of', (1, 1): 'the owner and group of'}[o[3] != n[3], o[4] != n[4]]
+        if k in ('chown', 'chgrp', 'truncate') and any(x in e and a[x][2] & ~e[x][2] & 0o6000 for x in chg) != ('will no longer run' in out):
+            return k, 'wrong', a != b, c, 'the warning about the rights of its owner is missing, or there is no reason for it'
     elif k in ('redir', 'dd', 'tee'):
         good = dele == gone and made == fresh and diff <= chg and all(x in a for x in chg)
     else:
@@ -1072,7 +1330,7 @@ def one(job):
 
 
 with concurrent.futures.ThreadPoolExecutor(min(8, (os.cpu_count() or 2) * 2)) as pool:
-    jobs = [] if A.made_up else [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_LOCKED, 'right', 'notes.txt'), *known(KNOWN_DECLINED, 'declined'), *known(KNOWN_SHUT, 'declined', 'build')]
+    jobs = [] if A.made_up else [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_LOCKED, 'right', 'notes.txt'), *known(KNOWN_DECLINED, 'declined'), *known(KNOWN_SHUT, 'declined', 'build'), *known(KNOWN_SETUID, 'right', 'a.log', 0o6755), *known(KNOWN_CLOSED, 'declined', 'src', 0), *known(KNOWN_OPENED, 'right', 'src', 0)]
     done = list(pool.map(one, jobs + [prepare(t) for t in range(A.count)]))
     shown = list(pool.map(one, examples() if A.removals and not A.made_up else []))
 per = collections.defaultdict(collections.Counter)

@@ -319,7 +319,7 @@ const Preview = (() => {
       const m = all.find((a) => /^-[rwx]+$/.test(a)) || all.find((a) => !/^-./.test(a)),
         files = all.filter((a) => a !== m && !/^-[Rcvf]+$/.test(a)),
         rec = all.some((a) => /^-[cvf]*R/.test(a));
-      if (m && files.length && !/^([ugoa]*[-+=][rwxX]*|[0-7]+)$/.test(m)) st.note.push(`${m} is not a mode, so chmod will refuse`);
+      if (m && files.length && !/^([ugoa]*[-+=][rwxX]*(,[ugoa]*[-+=][rwxX]*)*|[0-7]+)$/.test(m)) st.note.push(`${m} is not a mode, so chmod will refuse`);
       else if (m && files.length) {
         for (const p of files) {
           const e = at(f, p);
@@ -327,11 +327,24 @@ const Preview = (() => {
           else if (rec) st.chg.push(...under(f, p));
           else st.chg.push(p);
         }
+        // in this demo every file starts as 644 and every folder as 755, and the umask is 022
+        const step = (was, one, dir) => {
+          const [, who, op, bits] = /^([ugoa]*)([-+=])([rwxX]*)$/.exec(one),
+            on = (c, n) => (bits.includes(c) ? n : 0),
+            to = { u: 0o700, g: 0o070, o: 0o007, a: 0o777 },
+            part = who ? [...who].reduce((n, c) => n | to[c], 0) : 0o755,
+            value = (on('r', 0o444) | on('w', 0o222) | on('x', 0o111) | (dir || was & 0o111 ? on('X', 0o111) : 0)) & part;
+          return op === '+' ? was | value : op === '-' ? was & ~value : (was & (who ? ~part : 0)) | value;
+        };
+        const mode = (dir) => (/^[0-7]/.test(m) ? parseInt(m, 8) : m.split(',').reduce((was, c) => step(was, c, dir), dir ? 0o755 : 0o644));
+        if (rec && (mode(true) & 0o500) !== 0o500 && st.chg.some((p) => at(f, p).dir))
+          return { ...st, why: 'a folder that closes itself is not part of this demo' };
+        st.chg = st.chg.filter((p) => mode(at(f, p).dir) !== (at(f, p).dir ? 0o755 : 0o644));
         st.what = 'permissions on';
         st.chg = [...new Map(st.chg.map((p) => [clean(p), p])).values()];
         if (st.chg.some((p) => at(f, p).dir && !rec && files.some((q) => clean(q).startsWith(clean(p) + '/'))))
           return { ...st, why: 'a folder together with what is in it is not part of this demo' };
-        if (/^0?777$/.test(m) && st.chg.length) st.warn.push('777 lets every user on this machine change them');
+        if (st.chg.some((p) => mode(at(f, p).dir) & 2)) st.warn.push(m + ' lets every user on this machine change them');
       }
     } else if (cmd === 'sed' && all.some((a) => /^-[nErsuz]*i/.test(a))) {
       const o = all.find((a) => /^-[nErsuz]*i/.test(a)),

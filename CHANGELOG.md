@@ -4,6 +4,9 @@
 
 New:
 
+- Previews for `chown`, `chgrp`, `touch`, `mkdir`, `mktemp`, `mkfifo`, `mknod` and `truncate`, with all their options but `truncate -o`.
+- `chmod` knows all its options and modes, among them `--reference`, `-h`, `g=u` and `+t`.
+- `chown` warns when a program loses the right to run with the rights of its owner, which happens even when it gets the same owner again.
 - `bashowl help` and a manual page, `man bashowl`. Both name every setting and every command with a preview.
 
 Settings and explain:
@@ -14,6 +17,11 @@ Settings and explain:
 
 Wrong previews that are fixed:
 
+- `chmod 644 a.log` said that it changes a.log, also when the file has these permissions already. It now shows nothing then.
+- `chmod 777` came with a warning, but `chmod a+w` and `chmod 666` let everybody change a file too. Now they all do.
+- `chmod 600 a.log; echo hi >> b.log` said "changes the end of 2 files". Each kind of change now has its own row.
+- `sudo rm /root/x` said that /root/x does not exist, when you only may not look inside /root. It now gets "no preview".
+- `touch .//new` said that it creates /new. The row now names the file without the slash.
 - `find . -delete -name '*.log'` deletes everything, because find reads its words in order. The preview named only the logs. Also
   fixed: `-delete` used twice, `-prune`, `-print`, a missing folder, and `find ./ -delete`.
 - `rm -d build/* build` deletes `build` too, once it is empty. The preview said rm would refuse.

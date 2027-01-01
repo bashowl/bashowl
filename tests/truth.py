@@ -10,12 +10,13 @@ Makes up random commands in scratch folders, asks for the preview, really runs e
 bashowl-test:12, :13 and :testing are Debian with git and sudo, and there are :ubuntu-22.04, :ubuntu-24.04 and :fedora.
 They are built here from tests/Dockerfile, which needs the network the first time. Any other image with bash works too, but without git in it the git commands are left out.
 
-Commands that delete files run only inside a container. It has no network, and it can see nothing of this
+Commands that delete files run only inside a container. With --removals the examples in src/rules/ are run there too: each must show the
+rows that stand under it, and do what they say. The container has no network, and it can see nothing of this
 computer except one new folder under /tmp and the plugin, which it cannot change.
 """
 
 import argparse, atexit, collections, concurrent.futures, hashlib, os, random, re, shutil, stat, subprocess, sys, tempfile
-import images
+import images, rules
 
 ap = argparse.ArgumentParser(formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
 ap.add_argument('count', type=int)
@@ -31,6 +32,7 @@ if A.removals and not A.image:
     sys.exit('Commands that delete files run only inside a container. Add, for example: --image bashowl-test:13')
 if not os.path.exists(SRC + '/bashowl.so'):
     sys.exit('Build the plugin first: make')
+TOPS = {n: rules.read(n) for n in rules.names()} if A.removals else {}  # read now, because nobody may not be allowed to later
 TOP = tempfile.mkdtemp(prefix='bashowl-')
 INSIDE = []
 ROOT = not os.getuid()  # root never meets a permission problem, so a test that root starts goes on as "nobody"
@@ -892,6 +894,15 @@ ME = dict(
 )
 
 
+def examples():  # the ones in the rules. What is outside their folder, or needs sudo, is asked for but not run
+    for name, top in TOPS.items():
+        for c, rows in rules.examples(top) if GIT or name != 'git' else []:
+            D = f'{TOP}/example-{len(os.listdir(TOP))}'
+            os.makedirs(D)
+            run = top['kind'] == '1' and not re.search(r'''sudo|~|\$\w|\.\.|(^|[\s='"<>])/(?!dev/null)''', c)
+            yield 'clean' if c.startswith('git clean') else name, c, D, [], [], (top['folder'], rows, run)
+
+
 def sh(d, script, *a, answer=''):  # the "|| exit" matters: never run a command anywhere but in its scratch folder
     c = ['bash', '--norc', '-c', 'cd -- "$1" || exit\nshift\n' + script + '\nwait', 'x', d, *a]
     if INSIDE:
@@ -937,7 +948,13 @@ def known(lines, wanted, shut=''):
 
 def one(job):
     k, c, D, edits, locked, wanted = job
-    if k in ('git', 'clean'):
+    example = isinstance(wanted, tuple)
+    if example:
+        folder, rows, real = wanted
+        made = sh(D, 'set -e\n' + folder)
+        if made.returncode:
+            return k, 'wrong', False, c, 'the sample folder could not be made: ' + made.stderr.strip()
+    elif k in ('git', 'clean'):
         run = lambda *a: subprocess.run(a, cwd=D, env=dict(PATH=os.environ['PATH'], **ME), capture_output=True)
         run('git', 'init', '-q')
         open(D + '/.gitignore', 'w').write('*.o\n')
@@ -958,7 +975,7 @@ def one(job):
         for p, e in zip(two, edits):
             if e:
                 open(f'{D}/{p}', 'a').write('edit\n')
-    if k == 'tar':
+    if k == 'tar' and not example:
         subprocess.run(
             'tar cf t.tar src docs notes.txt a.log 2>/dev/null; tar czf t.tgz src docs notes.txt 2>/dev/null',
             shell=True,
@@ -969,11 +986,15 @@ def one(job):
     for p, m in locked:
         os.chmod(p, m)
     a = snap(D)
-    out = sh(
-        D,
-        f'enable -f {PLUGIN}/bashowl.so bashowl && bashowl on {PLUGIN}/engine.bash && BASHOWL_RAW=1 && bashowl explain "$1"',
-        c,
-    ).stdout
+    bare = f'unset {" ".join(V)}\n' if example else ''  # an example knows no names but those that are always there
+    on = f'{bare}enable -f {PLUGIN}/bashowl.so bashowl && bashowl on {PLUGIN}/engine.bash && '
+    out = sh(D, on + 'BASHOWL_RAW=1 && bashowl explain "$1"', c).stdout
+    if example:
+        shown = sh(D, on + 'bashowl explain "$1"', c).stdout.splitlines()
+        if not rules.same(rows, shown):
+            return k, 'wrong', a != snap(D), c, f'the example should show {rows}, but shows {shown}'
+        if not real:
+            return k, 'asked', a != snap(D), c, ''
     b = snap(D)
     if 'something went wrong' in out:
         return k, 'wrong', a != b, c, 'the preview broke: ' + out.strip().replace('\n', ' | ')
@@ -1011,7 +1032,7 @@ def one(job):
     if refuse or wanted == 'declined':
         return k, 'wrong', a != b, c, f'this should {"not " if refuse else ""}be declined: ' + out.strip()
     first = {x: os.lstat(f'{D}/{x}').st_ino for x in a}
-    asked = re.search('(rm: (remove|descend into)|(mv|cp): (overwrite|replace|unwritable)) ', sh(D, c, answer='y\n' * 99).stderr)
+    asked = re.search('(rm: (remove|descend into)|(mv|cp): (overwrite|replace|unwritable)) ', sh(D, bare + c, answer='y\n' * 99).stderr)
     e = snap(D)
     gone = {x for x in a if x not in e}
     fresh = {x for x in e if x not in a}
@@ -1053,18 +1074,22 @@ def one(job):
 with concurrent.futures.ThreadPoolExecutor(min(8, (os.cpu_count() or 2) * 2)) as pool:
     jobs = [] if A.made_up else [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_LOCKED, 'right', 'notes.txt'), *known(KNOWN_DECLINED, 'declined'), *known(KNOWN_SHUT, 'declined', 'build')]
     done = list(pool.map(one, jobs + [prepare(t) for t in range(A.count)]))
+    shown = list(pool.map(one, examples() if A.removals and not A.made_up else []))
 per = collections.defaultdict(collections.Counter)
 for k, result, *_ in done:
     per[k][result] += 1
 total = collections.Counter(r for _, r, *_ in done)
-touched = [c for _, _, t, c, _ in done if t]
+touched = [c for _, _, t, c, _ in done + shown if t]
 print(', '.join(f"{k} {n['right']}/{n['right'] + n['wrong']}" for k, n in sorted(per.items())))
 print(
     f"{A.image or 'this computer'}, seed {A.seed}{', with removals' if A.removals else ''}{'' if GIT else ', without git'}: {total['right']} of {total['right'] + total['wrong']} previews exactly right, {total['declined']} declined, {len(touched)} touched a file"
 )
+if shown:
+    n = collections.Counter(r for _, r, *_ in shown)
+    print(f"{A.image}, examples in src/rules/: {len(shown) - n['wrong']} of {len(shown)} show what their file says, {n['right']} of them were run and did it")
 for c in touched:
     print('  PREVIEW CHANGED FILES:', c)
-for _, r, _, c, why in [d for d in done if d[1] == 'wrong'][: A.show]:
+for _, r, _, c, why in [d for d in done + shown if d[1] == 'wrong'][: A.show]:
     print('  WRONG', c, '|', why)
 print('scratch folders:', TOP)
-sys.exit(bool(total['wrong'] or touched))
+sys.exit(bool(total['wrong'] or touched or any(r == 'wrong' for _, r, *_ in shown)))

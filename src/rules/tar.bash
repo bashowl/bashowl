@@ -166,9 +166,9 @@ _owl_tar() {
   elif [[ ! $job ]]; then w="it needs to know what to do, such as -x or -c"
   elif (( files > 1 )); then w="it takes only one archive, but -f comes $files times"
   elif [[ $snap && $newer ]]; then w="-g and $newer do not go together"
-  elif [[ " ${pass[*]} " == *" --clamp-mtime "* && ${pass[*]} != *--mtime=* ]]; then w="--clamp-mtime needs --mtime"
-  elif [[ ${pass[*]} == *--occurrence* && ( ! $named || $job != @(x|t|d|delete) ) ]]; then w="--occurrence needs names, and -x, -t, -d or --delete"
-  elif [[ $top && " ${pass[*]} " == *" -P "* ]]; then w="--one-top-level and -P do not go together"
+  elif _owl_tar_has --clamp-mtime && ! _owl_tar_has "--mtime=*"; then w="--clamp-mtime needs --mtime"
+  elif [[ ! $named || $job != @(x|t|d|delete) ]] && _owl_tar_has "--occurrence*"; then w="--occurrence needs names, and -x, -t, -d or --delete"
+  elif [[ $top ]] && _owl_tar_has -P; then w="--one-top-level and -P do not go together"
   elif [[ $top == '?' ]] && ! _owl_tar_top; then w="--one-top-level needs a name here"
   elif [[ $verify && $job == [xtd] ]]; then w="-W is only for writing an archive"
   elif [[ $zips && $job == @(A|r|u|delete) ]]; then w="it cannot change a compressed archive"
@@ -176,7 +176,7 @@ _owl_tar() {
   else w=; fi
   [[ $w && $index ]] && { why="tar stops with an error, but may write $index first"; return; }
   [[ $w ]] && { _owl_fails "tar stops with an error: $w"; return; }
-  [[ " ${pass[*]}" == *" -K"* && $job != [td] ]] && { why="not every tar does the same with -K here"; return; }
+  [[ $job != [td] ]] && _owl_tar_has "-K*" && { why="not every tar does the same with -K here"; return; }
   [[ $top && ( $job != [xt] || $named && ( $moves == 0 || $late ) ) ]] && { why="not every tar does the same with --one-top-level here"; return; }
   (( files )) || { f=-; [[ ${TAPE@a} == *x* && $TAPE ]] && f=$TAPE; }
   [[ $unlink ]] && old=unlink; [[ $out ]] && backup=
@@ -204,6 +204,9 @@ _owl_tar() {
   done
   _owl_tar_out "$index" || why=${why:-"tar cannot write $index, so it may stop"}
   return 0
+}
+_owl_tar_has() { # pattern : is such an option in pass? A file there stands behind --add-file=, so its name can't be taken for one
+  local p; for p in "${pass[@]}"; do [[ $p == $1 ]] && return; done; return 1
 }
 _owl_tar_top() { # --one-top-level without a name : top becomes that of the archive without its ending
   top=${f%"${f##*[!/]}"}; top=${top##*/}
@@ -404,7 +407,7 @@ _owl_tar_pack() {
     case ${ty[j]} in
       -) if [[ ! $root && -e $p && ! -r $p ]]; then
           [[ $job == u ]] && { why="you may not read $p, and only tar knows if it has to"; return; }
-          md[j]=; if [[ $many ]]; then last=maybe; else note+=("you may not read $p, so it will be missing"); [[ ${check[*]}${pass[*]} == *--ignore-failed-read* ]] || last=fail; fi
+          md[j]=; if [[ $many ]]; then last=maybe; else note+=("you may not read $p, so it will be missing"); _owl_tar_has --ignore-failed-read || last=fail; fi
         elif [[ $to != - && $p -ef $to ]]; then
           [[ $back ]] && { why="$to is also among the files it packs"; return; }; [[ $prog && $last != fail ]] && last=maybe
         fi ;;
@@ -718,7 +721,7 @@ _owl_tar_put() { # name type : one name from the list. j is its number
 }
 _owl_tar_folders() { # it also sets the permissions of folders that were there already, and as root their owner
   local q i=0 m o got own want full= k=("${!masks[@]}") hit=() b=() who=() foreign= id _; local -A us=() gs=()
-  if [[ $root_ && $owner != 0 && ${pass[*]} != *--numeric-owner* ]]; then   # the archive names people. Where one isn't known here, tar takes the number
+  if [[ $root_ && $owner != 0 ]] && ! _owl_tar_has --numeric-owner; then   # the archive names people. Where one isn't known here, tar takes the number
     while IFS=: read -r o _ id _; do us[/$o]=$id; done </etc/passwd; while IFS=: read -r o _ id _; do gs[/$o]=$id; done </etc/group
     for q in "${k[@]}"; do
       o=${ow[masks[$q]]}; [[ ${us[/${o%%/*}]} && ${gs[/${o#*/}]} || $b ]] && continue

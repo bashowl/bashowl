@@ -75,7 +75,8 @@ This box is never ticked for good. It comes back with each version.
   (autopkgtest) passes, so that Debian's machines can run it.
 - [x] A manual page, and `bashowl help`.
   Check: `man bashowl` works after installing, and both name every setting and command that exists.
-- [ ] Drafts of the two messages Debian needs, the intent to package and the request for a sponsor, in `docs/debian/`.
+- [ ] Drafts of the two messages Debian needs, the intent to package and the request for a sponsor, in `docs/debian/`. Both are
+  there; what is missing is two links in the request, which open only once the package is on mentors.debian.net.
   Check: they follow Debian's current templates, and every link in them opens.
 - [ ] You: send the two messages to Debian, and work with the sponsor.
   Check: the intent to package has a bug number, and the changelog closes it.

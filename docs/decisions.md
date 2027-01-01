@@ -71,3 +71,6 @@ One line for each choice, newest last.
 - `make check-package` doesn't count lintian's two warnings about the missing bug number in the changelog while the changelog says UNRELEASED. The number exists only after the intent to package is sent.
 - A beta is tagged `v0.9-beta1` and becomes `0.9~beta1` in Debian, which sorts before 0.9 and 1.0.
 - tests/truth.py doesn't run a command that gets no preview, because there is nothing to compare, and some, such as `cp -rL link src`, go on until names are too long.
+- docs/debian/requirements.md says what Debian asks of a new package and who does what is missing. It has a date, because Debian's rules change.
+- The two messages to Debian say that much of the code is written with an AI tool. Debian only encourages that, but a reviewer should not have to find out.
+- The name and address in the messages stay open until the person who sends them fills them in, because Debian publishes both for good.

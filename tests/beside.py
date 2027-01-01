@@ -104,7 +104,9 @@ def everyday(tool, order):
 
 
 def ble(tool, order):
-    p = Pair(tool, order)
+    p = Pair(tool, order, 'sleep 2;')  # as slow as a busy computer, so that the first look at the screen is always too early
+    for t in (p.a, p.b):
+        t.wait(lambda x: '$' in x.split('\n'), 20)  # the prompt comes after everything that is said while loading
     said = 'bashowl shows nothing while ble.sh draws the line' in p.b.text()
     p.bad, p.passed = [], 0  # the two may start with other messages; from Ctrl-L on they must be the same
     p.check('it says so in a new terminal, when ble.sh is there first', said == (order == 'before'))

@@ -38,7 +38,7 @@ LINES = [  # where the rule has an edge
     'rm -r many d ro', 'rm -r shut', 'rm -d shut', 'rm -r list', 'rm shut', 'rm -f ro', 'rm -rf d shut', 'rm -i ro', 'rm -I ro', 'rm -rI d',
     'rm -I ro a.log b.log theirs', 'rm -fI ro', 'rm -If ro', 'rm -fi ro', 'rm --interactive=never ro', 'rm --interactive=never -I ro',
     'rm -f --interactive=once ro', 'rm -i --interactive=never ro', 'rm ro < /dev/null', 'rm ro < /dev/tty', 'rm ro 0< a.log', 'rm ro 3< a.log',
-    'rm ro <<< y', 'rm -v ro zero write | cat', 'rm --interactive=once -v -I ro *o write | cat', 'echo y | rm ro', 'echo y | rm -i ro', 'echo y | rm ro < /dev/tty', 'echo y |& rm ro theirs', 'rm ro | cat',
+    'rm ro <<< y', 'rm -v ro zero write | cat', 'rm --interactive=once -v -I ro *o write | cat', 'echo y | rm ro', 'echo y | rm -i ro', 'echo y | rm ro < /dev/tty', 'echo y |& rm ro theirs', 'rm ro | cat', 'rm -v *o full d/sub/z | cat',
     'nohup rm ro; cat nohup.out; echo', 'nohup rm ro < /dev/tty; cat nohup.out; echo', 'env rm ro', 'command rm ro', 'x=1 rm ro', 'sudo rm ro', 'sudo rm -r d', 'del d', 'cd d && rm x y',
     'rm ro && rm theirs', 'rm a.log; rm ro', 'false || rm ro', 'rm ro > out', 'rm ro > nodir/x', 'cat ro | rm a.log; rm ro',
 ]  # fmt: skip
@@ -58,6 +58,19 @@ def made_up(r):
     return r.choice(AROUND) % ' '.join(['rm', *words])
 
 
+# What "rm -v *o full d/sub/z | cat" really printed once on Ubuntu 24.04: two lines from cat behind the last question.
+BEHIND = """rm: cannot remove 'full': Is a directory
+rm: remove write-protected regular empty file 'd/sub/z'? removed 'ro'
+removed 'zero'
+"""
+
+
+def asking(text, quiet):
+    """Does rm wait for an answer? text is what came since the last one."""
+    # with "rm -v ... | cat", what cat prints can land behind the question, and then rm waits in silence
+    return re.search(r'\? $', text) or quiet and re.search(r"rm: .*'\? (.*\n)+$", text)
+
+
 def run(t):
     """Presses Enter and answers yes until the prompt is back. Returns what rm asked."""
     got, answered, end = '', 0, time.time() + 20
@@ -69,8 +82,7 @@ def run(t):
             t.stream.feed(data)
             got += data.decode(errors='replace')
         clean = re.sub(r'\x1b\[[?0-9;]*[A-Za-z]|\r', '', got)
-        # with "rm -v ... | cat", what cat prints can land behind the question, and then rm waits in silence
-        if re.search(r'\? $', clean[answered:]) or quiet and re.search(r"rm: .*'\? .*\n$", clean[answered:]):
+        if asking(clean[answered:], quiet):
             answered = len(clean)
             t.send('y\r')
         elif re.search(r'(\n|\? )> $', clean):  # at the end of its input, rm stops behind its question
@@ -141,6 +153,8 @@ if __name__ == '__main__':
     ap.add_argument('--seed', type=int, default=random.randrange(10**6))
     ap.add_argument('--system', choices=images.DEBIAN + images.OTHERS, action='append')
     A = ap.parse_args()
+    if not asking(BEHIND, True) or asking(BEHIND, False):
+        sys.exit('This test no longer sees a question when other lines stand behind it.')
     versions = A.system or images.DEBIAN + images.OTHERS
     r = random.Random(A.seed)
     mine = [made_up(r) for _ in range(A.count)]

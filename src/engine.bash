@@ -154,7 +154,7 @@ _owl_rm() {
     done
     [[ $lap ]] && { _owl_once "${found[@]}" || return; found=("${reply[@]}"); }
   fi
-  del+=("${found[@]}")
+  del+=("${found[@]:1}")
   (( ${#sys[@]} )) && warn+=("includes top-level system folders: ${sys[*]:0:6}")
   p=                                                                     # questions come first: only three notes fit on screen
   if [[ $ask == once ]]; then [[ $rec || ${#args[@]} -gt 3 ]] && (( ${#args[@]} )) && p="it will ask once before deleting" asks=1

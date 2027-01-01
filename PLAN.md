@@ -11,7 +11,8 @@ who owns the project; those boxes can't be done by anyone else.
 
 ## Dates
 
-There is one release, 1.0, and the target for it is 31 January 2027. The versions 0.2 to 0.9 are steps on the way and aren't released.
+The target for 1.0 is 31 January 2027. The versions 0.2 to 0.9 are steps on the way and aren't released. The only release before 1.0 can
+be a beta for Debian, under the conditions in the section "Debian 14".
 The dates are estimates from 1 January 2027. Each column can be worked on next to the others:
 
 | Days in January | The engine | Commands | Around them |
@@ -31,8 +32,7 @@ The dates are estimates from 1 January 2027. Each column can be worked on next t
 - The long tail starts early, because more than 200 commands that change something are named in no other version.
 - If a date slips, 1.0 comes later or has fewer commands. No check is loosened.
 
-Debian has its own dates, after 1.0: the decision whether it is good enough is on 1 March 2027, and a new package must be in Debian
-testing before 15 April 2027 to be part of Debian 14.
+Debian 14 is a goal of its own, next to the versions. Its section comes after 0.3.
 
 ## In every version
 
@@ -91,7 +91,7 @@ This box is never ticked for good. It comes back with each version.
 
 ## 0.3 Easy to install, 1 to 8 January
 
-- [ ] A tag on GitHub builds the packages for amd64 and arm64. It can also be started by hand, to try it before the only release.
+- [ ] A tag on GitHub builds the packages for amd64 and arm64. It can also be started by hand, to try it before the first release.
   Check: both install in a clean Debian 13, and `lintian` finds no errors or warnings.
 - [ ] A proper Debian source package in `debian/`.
   Check: it builds from source in a clean Debian testing without network, `lintian` finds no errors or warnings, and its own test
@@ -100,16 +100,31 @@ This box is never ticked for good. It comes back with each version.
   Check: `man bashowl` works after installing, and both name every setting and command that exists.
 - [ ] Drafts of the two messages Debian needs, the intent to package and the request for a sponsor, in `docs/debian/`.
   Check: they follow Debian's current templates, and every link in them opens.
-- [ ] You: send the two messages to Debian, and work with the sponsor.
-  Check: the intent to package has a bug number, and the changelog closes it.
-- [ ] You: decide on 1 March 2027 whether this version is good enough to freeze into Debian 14 for years.
-  Check: the decision and its reason are one line in docs/decisions.md.
-- [ ] The package is in Debian testing before 15 April 2027, if the decision was yes.
-  Check: tracker.debian.org shows it in testing.
 - [ ] You: make the key that signs our apt repository, and keep it private.
   Check: only the public half is in this repository.
 - [ ] Our own apt repository on GitHub Pages. It doesn't depend on Debian's dates.
   Check: in a clean Debian 12 and a clean Debian 13, the commands in the README install it, and `apt upgrade` brings a newer version.
+
+## Debian 14, next to the versions
+
+Debian takes no new packages into Debian 14 from 15 April 2027 on. Finding a sponsor, Debian's own check of every new package and the move
+into testing all come before that, and nobody can promise how long they take. So the package is ready for a sponsor on 1 February. The source
+package and the two drafts are boxes in 0.3. Correctness, security and reliability come before the date.
+
+- [ ] The package meets what Debian asks of a new package, from its policy to the licence of every file.
+  Check: a list in `docs/debian/` names each point and how it was checked, and nothing on it is open.
+- [ ] You: release a beta for Debian on 1 February, but only if 1.0 isn't out by then and the beta is stable enough.
+  Check: every check passes on all systems, docs/coverage.md lists no wrong preview, the outside review in 1.0 covers the code in the
+  beta, and everything serious in it is fixed. The README says that it is a beta and what doesn't work yet.
+- [ ] You: send the two messages to Debian, and work with the sponsor. The intent to package can go out as soon as its draft is
+  ready. The request for a sponsor follows once the package can be downloaded.
+  Check: the intent to package has a bug number, and the changelog closes it.
+- [ ] You: decide by 1 March 2027 whether this version is good enough to freeze into Debian 14 for years.
+  Check: the decision and its reason are one line in docs/decisions.md.
+- [ ] The package is in Debian testing before 15 April 2027, if the decision was yes.
+  Check: tracker.debian.org shows it in testing.
+- [ ] If Debian 14 can't be reached, the same package goes on towards the release after it.
+  Check: this section names the new dates, and the reason is one line in docs/decisions.md.
 
 ## 0.4 Everyday commands, 5 to 11 January
 
@@ -204,8 +219,8 @@ line from 0.2 that there is no preview. A command that is added to the list coun
 
 ## 1.0 Ready for everyone, 26 to 31 January
 
-- [ ] You: find someone outside the project for a security review, by 10 January. They can start on the 18th, when the engine with `sudo`
-  and 0.5 is done, and their report is needed by the 27th.
+- [ ] You: find someone outside the project for a security review, by 10 January. They can start on the 11th, and their report is needed
+  by the 25th, because the beta for Debian needs it too. What changes in the engine after that, they read before the release.
   Check: their report is linked in the README, and everything serious in it is fixed.
 - [ ] The rule format stays the same from here on.
   Check: it is described in one page, and a test loads the rules of version 1.0 in every later version.

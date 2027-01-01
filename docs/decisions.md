@@ -61,7 +61,7 @@ One line for each choice, newest last.
 - A beta may come out before 1.0 only for Debian, and only if it is stable and someone outside the project has reviewed it. What 1.0 must pass stays the same.
 - The 95% and 98% goals count only the tldr-pages examples for commands in docs/coverage.md. About 26,000 of the 31,000 examples are for other commands, and covering those would delay 1.0 by far.
 - The typing tests unblock all signals before they start bash. `podman run --init` starts everything with Ctrl-Z blocked, and a real terminal doesn't.
-- `bashowl help` and the manual page take the list of commands with a preview from `BASHOWL_COMMANDS`, the manual page during `make install`, so nobody has to remember them for a new command.
+- `bashowl help` and the manual page take the list of commands with a preview from the names of the files in src/rules/, the manual page during `make install`, so nobody has to remember them for a new command.
 - Help and manual page leave out `bashowl expand` and `BASHOWL_RAW`, because only the engine and the tests use them. tests/help.py names these exceptions.
 - A `BASHOWL_LIMIT` that isn't a whole number from 1 to 999999999 counts as not set. bash would otherwise work it out as a sum, and a sum can run code.
 - Before bashowl is switched on, `bashowl help` shows the same text and then how to switch it on.
@@ -77,3 +77,9 @@ One line for each choice, newest last.
 - docs/debian/requirements.md says what Debian asks of a new package and who does what is missing. It has a date, because Debian's rules change.
 - The two messages to Debian say that much of the code is written with an AI tool. Debian only encourages that, but a reviewer should not have to find out.
 - The name and address in the messages stay open until the person who sends them fills them in, because Debian publishes both for good.
+- The rules are in src/rules/, next to engine.bash, so that one folder holds all that runs, and the tests can share or copy it as it is.
+- The plugin reads only the names of the rules when a terminal opens. A copy of the shell reads a rule when its command is in the line, so a wrong name can't start anything.
+- What a rule says about itself is a comment at its top, not variables: bash skips it, it can't clash with the user's names, and a script can read it without running anything.
+- The folder of the rules is kept as a full path. With a relative one, `cd` would lead to a folder "rules" of somebody else, and run what is in it.
+- After an update or removal, open shells say "open a new terminal" instead of a preview, because the engine they hold may not fit the new rules.
+- A rule that several commands share stays in the file of one of them, and the others load it: `cp` uses `mv`, and `killall` uses `pkill`.

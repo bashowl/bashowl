@@ -854,6 +854,7 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
     ],
 }
 KNOWN_LOCKED = {  # These in a folder where notes.txt is read-only. link.txt leads to it, and chain leads to link.txt
+    'chmod': ['chmod 600 notes.txt', 'chmod -R 700 notes.txt docs'],  # its owner may, also without the right to write
     'cp': ['cp -f a.log link.txt', 'cp --force -d a.log link.txt && cp a.log new.txt', 'cp -rf a.log chain', 'cp -f a.log notes.txt'],
 }
 KNOWN_SHUT = {  # And these in a folder where build is read-only
@@ -953,7 +954,7 @@ def one(job):
     a = snap(D)
     out = sh(
         D,
-        f'enable -f {PLUGIN}/bashowl.so bashowl && source {PLUGIN}/engine.bash && BASHOWL_RAW=1 bashowl explain "$1"',
+        f'enable -f {PLUGIN}/bashowl.so bashowl && bashowl on {PLUGIN}/engine.bash && BASHOWL_RAW=1 && bashowl explain "$1"',
         c,
     ).stdout
     b = snap(D)

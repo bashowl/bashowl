@@ -56,7 +56,7 @@ for (const c of commands) {
     [
       '--norc',
       '-c',
-      `enable -f ${root}/src/bashowl.so bashowl; source ${root}/src/engine.bash; bashowl explain "$1"`,
+      `enable -f ${root}/src/bashowl.so bashowl; bashowl on ${root}/src/engine.bash; bashowl explain "$1"`,
       'x',
       c,
     ],

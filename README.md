@@ -71,7 +71,7 @@ These are the numbers for the code as it is now:
 Deletions are `rm`, `find -delete` and `git clean`. About a quarter of all commands come from a fixed list of old mistakes, and the rest are random.
 [The latest runs](https://github.com/bashowl/bashowl/actions/workflows/check.yml) show their own numbers, which differ a little each time.
 
-On each system, every run also types into a real terminal: previews and everyday keys, 37 setups with options, traps and prompts of their own, 900 random
+On each system, every run also types into a real terminal: previews and everyday keys, 42 setups with options, traps and prompts of their own, 900 random
 keys next to a plain bash, the tools named above, empty variables with `rm`, and what `rm` really asks.
 
 `make check` is the short version for your own computer. It takes 15 seconds and leaves out commands that delete files.
@@ -88,7 +88,7 @@ keys next to a plain bash, the tools named above, empty variables with `rm`, and
 
 ## Help build it
 
-Every command is one small function, so you don't have to understand the whole program first.
+Every command is one small file, so you don't have to understand the whole program first.
 [CONTRIBUTING.md](CONTRIBUTING.md) shows how to add one, step by step, and [PLAN.md](PLAN.md) shows what comes next.
 
 ## Licence

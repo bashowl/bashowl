@@ -16,8 +16,11 @@
  * Only names exported by the bash program are used, so no bash headers are needed to build this.
  */
 #define _GNU_SOURCE
+#define _FILE_OFFSET_BITS 64    /* or stat() fails for some files on 32-bit systems */
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -25,6 +28,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/select.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <wchar.h>
@@ -64,7 +68,8 @@ extern WORD_LIST *make_word_list(WORD_DESC *, WORD_LIST *), *expand_words(WORD_L
 
 static int enabled, job = -1, nrows, stale, drawn, strict;
 static pid_t worker;
-static char *engine, *commands;    /* the text of engine.bash, and the list of commands at its top */
+static char *home, *source, *engine, *commands;    /* the folder of engine.bash, its path and its text, and the commands that have a rule: /cp/mv/rm/ */
+static struct stat seen;                           /* engine.bash as it was when we read it */
 static char row[ROWS][ROW_BYTES], tint[ROWS], *last, inbox[65536];
 static size_t have;
 
@@ -84,23 +89,46 @@ static char *resolve(const char *line) {
   return a;
 }
 
-/* Reads engine.bash. Only the copies of the shell run it, so that its functions never show up in the real one. */
+static int is_rule(const struct dirent *e) { size_t n = strlen(e->d_name); return n > 5 && *e->d_name != '.' && !strcmp(e->d_name + n - 5, ".bash"); }
+
+/* Reads engine.bash, and the names of the rules in the folder next to it. Only the copies of the shell run any of it, so that its
+ * functions never show up in the real one, and a copy opens only the rules it needs. The folder is kept as a full path: with a
+ * relative one, "cd" would lead to the rules of somebody else. */
 static int read_engine(const char *path) {
-  static const char mark[] = "\nBASHOWL_COMMANDS='";
-  char *text = NULL, *list; size_t room = 0; FILE *f = fopen(path, "re"); ssize_t n = f ? getdelim(&text, &room, 0, f) : -1;
-  if (f) fclose(f);
-  if (n <= 0 || !(list = strstr(text, mark))) { free(text); return 0; }
-  list += sizeof mark - 1;
-  free(engine); free(commands);
-  engine = text; commands = strndup(list, strcspn(list, "'"));
+  const char *name = strrchr(path, '/'); char *dir = name ? strndup(path, name - path + 1) : strdup("./"), *full = realpath(dir, NULL);
+  char *where = NULL, *file = NULL, *text = NULL, *list = NULL; size_t room = 0, size = 0; ssize_t n = -1; int i, rules = 0;
+  struct stat st; struct dirent **e = NULL; FILE *f, *out;
+  name = name ? name + 1 : path;
+  if (full && asprintf(&file, "%s/%s", full, name) > 0 && (f = fopen(file, "re"))) {
+    if (!fstat(fileno(f), &st)) n = getdelim(&text, &room, 0, f);
+    fclose(f);
+  }
+  if (n > 0 && asprintf(&where, "%s/rules", full) > 0) rules = scandir(where, &e, is_rule, alphasort);
+  if (rules > 0 && (out = open_memstream(&list, &size))) {
+    fputc('/', out);
+    for (i = 0; i < rules; i++) fprintf(out, "%.*s/", (int)strlen(e[i]->d_name) - 5, e[i]->d_name);
+    fclose(out);
+  }
+  for (i = 0; i < rules; i++) free(e[i]);
+  free(e); free(dir); free(where);
+  if (!size) { free(full); free(file); free(text); free(list); return 0; }
+  free(home); free(source); free(engine); free(commands);
+  home = full; source = file; engine = text; commands = list; seen = st;
   return 1;
 }
 
+/* After an update, the engine we hold and the rules on disk may no longer belong together. */
+static int outdated(void) {
+  struct stat st;
+  return stat(source, &st) || st.st_ino != seen.st_ino || st.st_size != seen.st_size || st.st_mtim.tv_sec != seen.st_mtim.tv_sec || st.st_mtim.tv_nsec != seen.st_mtim.tv_nsec;
+}
+
 /* Cheap check, so that most lines never start a worker at all. */
-static int listed(const char *list, const char *w, size_t len) {
-  size_t n;
-  for (; *list; list += n) { list += strspn(list, " "); n = strcspn(list, " "); if (n && n == len && !strncmp(list, w, n)) return 1; }
-  return 0;
+static int listed(const char *w, size_t len) {
+  char name[NAME_MAX + 3];
+  if (!len || len > NAME_MAX) return 0;
+  snprintf(name, sizeof name, "/%.*s/", (int)len, w);
+  return strstr(commands, name) != NULL;
 }
 
 static int worth_a_look(const char *s) {
@@ -110,7 +138,7 @@ static int worth_a_look(const char *s) {
     s += strspn(s, " \t;&|(\\");
     n = strcspn(s, " \t;&|()");
     for (w = s, slash = s; slash < s + n; slash++) if (*slash == '/') w = slash + 1;
-    if (s[n] && listed(commands, w, s + n - w)) return 1;
+    if (s[n] && listed(w, s + n - w)) return 1;
     s += n; if (*s) s++;
   }
   return 0;
@@ -169,6 +197,8 @@ static int expand(const char *word) {
   return 0;
 }
 
+static int decline(const char *why) { printf("%sno preview: %s%s\n", find_variable("OWL_PLAIN") ? "" : "d\t", why, find_variable("OWL_PLAIN") ? "" : "\n="); fflush(stdout); return 0; }
+
 /* Runs in the copy. The copy must never run the user's traps, or trip over options such as "set -e". */
 static int run_engine(const char *line) {
   static const char off[] = "euxv"; char **t = history_tokenize(line); long i;
@@ -178,10 +208,11 @@ static int run_engine(const char *line) {
   for (i = 0; off[i]; i++) change_flag(off[i], '+');
   void *words = make_new_array_variable(copy("OWL_TOK"));
   for (i = 0; t && t[i]; i++) bind_array_element(words, i, t[i], 0);
-  if (place_keywords_in_env) {                      /* set -k takes x=y away from the command, wherever it stands */
-    puts(find_variable("OWL_PLAIN") ? "no preview: set -k is on" : "d\tno preview: set -k is on\n="); fflush(stdout); return 0;
-  }
-  if (engine) parse_and_execute(copy(engine), "bashowl", EVAL_FLAGS);
+  if (place_keywords_in_env) return decline("set -k is on");   /* it takes x=y away from the command, wherever it stands */
+  if (!engine) return decline("bashowl has not been switched on here");
+  if (outdated()) return decline("bashowl was updated or removed, so open a new terminal");
+  bind_variable("OWL_HOME", home, 0); bind_variable("OWL_COMMANDS", commands, 0);
+  parse_and_execute(copy(engine), "bashowl", EVAL_FLAGS);
   i = parse_and_execute(copy("_owl_main"), "bashowl", EVAL_FLAGS);
   fflush(stdout);
   return i != 0;
@@ -387,8 +418,8 @@ static void show_help(void) {
   for (i = 0; help[i]; i++) puts(help[i]);
   if (!s) return;
   fputs("\nIt has previews for > and >>, and for these commands:\n", stdout);
-  for (; *(s += strspn(s, " ")); s += n, used += n + 1) {
-    n = strcspn(s, " ");
+  for (; *(s += strspn(s, "/")); s += n, used += n + 1) {
+    n = strcspn(s, "/");
     if (used + n > 76) { fputs("\n ", stdout); used = 1; }
     printf(" %.*s", (int)n, s);
   }
@@ -398,7 +429,7 @@ static void show_help(void) {
 static int say(WORD_LIST *args) {
   const char *verb = args ? args->word->word : "status";
   if (!strcmp(verb, "on") && args->next && !read_engine(args->next->word->word)) {
-    fprintf(stderr, "bashowl stays off: %s is missing or damaged\n", args->next->word->word); return 1;
+    fprintf(stderr, "bashowl stays off: %s or the folder rules next to it is missing or damaged\n", args->next->word->word); return 1;
   }
   if (!strcmp(verb, "on")) { rl_getc_function = on_wait; rl_deprep_term_function = on_finish; enabled = 1; return 0; }
   if (!strcmp(verb, "off")) { off(); return 0; }

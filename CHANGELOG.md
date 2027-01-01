@@ -104,6 +104,10 @@ For Debian:
 
 - There is a Debian source package in `debian/`, with its own tests. It isn't in Debian yet. `make deb` now builds with it and needs `debhelper`.
 
+For people who add commands:
+
+- Each command has its own file in `src/rules/`. It says at its top which options it handles, and is read only when somebody types that command.
+
 ## 0.0
 
 The first version people can try. It is a prototype for bash.

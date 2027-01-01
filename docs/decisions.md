@@ -52,6 +52,7 @@ One line for each choice, newest last.
 - bash-completion and fzf come from each system's own packages, so several versions of each are tested. starship, bash-preexec and ble.sh are fixed versions from GitHub, because not every system has them.
 - The tools have their own image on top of the test image, so that the other tests don't wait for them.
 - After Esc and what follows it, our rows are cleared before readline acts, because a command may be bound to the key. They come back with the next drawing.
+- tests/mirror.py presses the next key only when bash sleeps and all it wrote is read. Ctrl-C right after the key that prints a long list can leave bash in that list, and the next page is then freed memory. That is a mistake in bash, also without bashowl.
 - With ble.sh, tests/mirror.py leaves out undo and ble.sh's suggestions: both depend on the moment, so that two shells with only ble.sh differ too. It waits longer after Tab and before Enter for the same reason.
 - What ble.sh lists after Tab also depends on the moment: two shells with only ble.sh sometimes differ in tests/mirror.py. A difference there counts only if two such shells never show it.
 - On GitHub each system is one job that runs every check after the other, also when an earlier one failed, so that one look shows all that is wrong. The jobs run side by side.

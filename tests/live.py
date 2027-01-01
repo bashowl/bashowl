@@ -171,6 +171,17 @@ class T:
                 s.read()
         return None
 
+    def rest(s, lim=5):
+        """Waits until bash sleeps and everything it wrote is read. On a busy computer that takes longer than any fixed pause.
+        Right after a key bash may still sleep, because the key hasn't reached it yet, so pump() for a moment first."""
+        end = time.time() + lim
+        while time.time() < end:
+            with open(f'/proc/{s.pid}/stat') as f:
+                asleep = f.read().rpartition(')')[2].split()[0] == 'S'
+            if asleep and not select.select([s.fd], [], [], 0)[0]:
+                return
+            s.pump(0.005)
+
     def clear(s):
         s.send('\x05\x15')
         s.pump(0.08)

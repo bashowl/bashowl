@@ -14,6 +14,7 @@ Wrong previews that are fixed:
 - `mv notes.txt link.txt`, where `link.txt` is a link to `notes.txt`, replaces the link. The preview said they are the same file.
 - `cp -r docs/* docs src/` copies a folder inside `docs` only once and refuses the second copy. The preview showed both.
 - `cp a.log a.log docs` copies the file once and is no error. The preview said cp refuses.
+- `cp -a link link// docs` is an error, because the second name means the folder behind the link. The preview said cp copies it once. It now says "no preview".
 - `cp` without `-r` skips a link to a folder. The preview showed the link as copied.
 - `cp -r` and `mv` of a folder onto a link are refused. The preview showed files behind the link as changed.
 - `mv build// src` and `cp -r -- -dir new`: slashes at the end and a dash in front gave a wrong target.

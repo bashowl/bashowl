@@ -46,6 +46,8 @@ One line for each choice, newest last.
 - Ubuntu and Fedora have their own `make check-others`, so that `make check-debian` keeps meaning the systems Debian's own package has to work on.
 - tests/empty.py uses the test images too, because Fedora's plain image has no `setpriv` to become an ordinary user with.
 - tests/empty.py lets its shell print what is left in two pieces. On GitHub half an answer once counted as the whole one, and now every run would notice that.
+- tests/asks.py first checks itself on a printed text that once fooled it, because what cat prints lands behind rm's question only now and then.
+- tests/beside.py starts ble.sh two seconds late and then waits for the prompt. Looking at the screen too early now fails every time and not once in many runs.
 - With ble.sh the plugin shows nothing and says so. Previews there would need a second way to draw them, through ble.sh's own functions.
 - The line about ble.sh in a new terminal comes only when ble.sh is loaded first. Later there is no safe moment to print it, because ble.sh already draws.
 - tests/beside.py compares two shells that both load the tool, one with bashowl and one without, so that a difference can only come from us.

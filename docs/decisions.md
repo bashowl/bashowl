@@ -110,3 +110,4 @@ One line for each choice, newest last.
 - Options that take a word go through `_owl_options`, which reads them the way getopt does, also `-m700`, `--mode 700` and shortened long options. New rules should use it.
 - `tests/truth.py --only chmod,chown` makes up only these commands, so that one family can be tested with 1,000 runs in little time.
 - A rule that declines nothing says `declined: none`.
+- A write also takes the setuid bit away from a program, unless root writes. So `truncate` shows such a file and warns, even when its length stays the same.

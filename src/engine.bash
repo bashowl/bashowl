@@ -365,7 +365,7 @@ _owl_line() { # colour verb path...
   (( dirs )) && { s+=" $dirs folder"; (( dirs > 1 )) && s+=s; }
   [[ $verb != creates && $verb != cuts* ]] && (( bytes )) && { _owl_human $bytes; s+=" ($human)"; }
   s+=":"
-  for p in "${@:1:5}"; do p=${p#./}; [[ -n $HOME && $HOME != / && $p == "$HOME"/* ]] && p="~/${p#"$HOME"/}"; s+=" $p "; done
+  for p in "${@:1:5}"; do while [[ $p == ./*[!/]* ]]; do p=${p#./}; p=${p#"${p%%[!/]*}"}; done; [[ -n $HOME && $HOME != / && $p == "$HOME"/* ]] && p="~/${p#"$HOME"/}"; s+=" $p "; done
   (( $# > 5 )) && s+=" and $(( $# - 5 )) more"
   _owl_say "$c" "${s% }"
 }

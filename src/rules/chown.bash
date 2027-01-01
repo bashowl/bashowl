@@ -77,11 +77,11 @@ _owl_chown_one() {
       skip=$p; if [[ -r $p ]]; then _owl_empty "$p" || _owl_fails "you may not look inside $p"; else _owl_fails "you may not look inside $p"; return; fi
     fi
   fi
+  [[ $link && $opts == *h* ]] && { why="$p is a link, and -h with -$follow is not covered yet"; return; }
   [[ ${been[$ino]} ]] && return
   if [[ $t == l && $opts != *h* && ! ( $rec && $follow == P ) ]]; then
     if [[ -e $p ]]; then why="$p is a link, and -H changes the file behind it"; else _owl_fails "$p is a broken link, so $cmd cannot change it"; fi; return
   fi
-  [[ $link && $opts == *h* ]] && { why="$p is a link, and -h with -$follow is not covered yet"; return; }
   [[ $from ]] && { [[ $from_u && $u != "$from_u" || $from_g && $g != "$from_g" ]] && return; }
   been[$ino]=1 nu=${uid:-$u} ng=${gid:-$g}
   [[ $t != [dl] ]] && (( m & 04000 || (m & 02010) == 02010 )) && drop=1     # Linux then takes these bits away, even when the owner stays the same
@@ -132,6 +132,6 @@ _owl_change_owner() { # for chown, and for chgrp with group set
   elif [[ $opts != *h* ]]; then follow=H; fi
   _owl_enough; _owl_walk _owl_chown_one "${args[@]}"; [[ $why ]] && return
   _owl_others
-  (( dropped )) && warn+=("$drops$( (( dropped > 1 )) && echo " and $(( dropped - 1 )) more") will no longer run with the rights of its owner or group")
+  _owl_dropped
 }
 _owl_chown() { local group=; _owl_change_owner "$@"; }

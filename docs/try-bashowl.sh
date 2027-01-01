@@ -849,7 +849,7 @@ _owl_line() { # colour verb path...
   (( dirs )) && { s+=" $dirs folder"; (( dirs > 1 )) && s+=s; }
   [[ $verb != creates && $verb != cuts* ]] && (( bytes )) && { _owl_human $bytes; s+=" ($human)"; }
   s+=":"
-  for p in "${@:1:5}"; do p=${p#./}; [[ -n $HOME && $HOME != / && $p == "$HOME"/* ]] && p="~/${p#"$HOME"/}"; s+=" $p "; done
+  for p in "${@:1:5}"; do while [[ $p == ./*[!/]* ]]; do p=${p#./}; p=${p#"${p%%[!/]*}"}; done; [[ -n $HOME && $HOME != / && $p == "$HOME"/* ]] && p="~/${p#"$HOME"/}"; s+=" $p "; done
   (( $# > 5 )) && s+=" and $(( $# - 5 )) more"
   _owl_say "$c" "${s% }"
 }
@@ -1120,6 +1120,9 @@ _owl_stuck() { # something you could change, but not written to either: a read-o
   [[ ! -w $p && $t != l ]] && (( EUID == 0 || u == EUID && m & 0200 )) && why="$p cannot be changed: its disk is read-only, or the file is locked"
 }
 _owl_member() { [[ $groups ]] || groups=" $(command id -G) "; [[ $groups == *" $1 "* ]]; }   # are you in this group?
+_owl_dropped() { # dropped files, the first is drops, lose the setuid or setgid bit
+  (( ! dropped )) || warn+=("$drops$( (( dropped > 1 )) && echo " and $(( dropped - 1 )) more") will no longer run with the rights of its owner or group")
+}
 _owl_others() { # how many files belong to others
   (( theirs )) || return; last=fail
   if (( theirs == 1 )); then note+=("$their belongs to someone else, so $cmd will refuse it"); else note+=("$theirs of these belong to someone else, so $cmd will refuse them"); fi
@@ -1245,11 +1248,11 @@ _owl_chown_one() {
       skip=$p; if [[ -r $p ]]; then _owl_empty "$p" || _owl_fails "you may not look inside $p"; else _owl_fails "you may not look inside $p"; return; fi
     fi
   fi
+  [[ $link && $opts == *h* ]] && { why="$p is a link, and -h with -$follow is not covered yet"; return; }
   [[ ${been[$ino]} ]] && return
   if [[ $t == l && $opts != *h* && ! ( $rec && $follow == P ) ]]; then
     if [[ -e $p ]]; then why="$p is a link, and -H changes the file behind it"; else _owl_fails "$p is a broken link, so $cmd cannot change it"; fi; return
   fi
-  [[ $link && $opts == *h* ]] && { why="$p is a link, and -h with -$follow is not covered yet"; return; }
   [[ $from ]] && { [[ $from_u && $u != "$from_u" || $from_g && $g != "$from_g" ]] && return; }
   been[$ino]=1 nu=${uid:-$u} ng=${gid:-$g}
   [[ $t != [dl] ]] && (( m & 04000 || (m & 02010) == 02010 )) && drop=1     # Linux then takes these bits away, even when the owner stays the same
@@ -1300,7 +1303,7 @@ _owl_change_owner() { # for chown, and for chgrp with group set
   elif [[ $opts != *h* ]]; then follow=H; fi
   _owl_enough; _owl_walk _owl_chown_one "${args[@]}"; [[ $why ]] && return
   _owl_others
-  (( dropped )) && warn+=("$drops$( (( dropped > 1 )) && echo " and $(( dropped - 1 )) more") will no longer run with the rights of its owner or group")
+  _owl_dropped
 }
 _owl_chown() { local group=; _owl_change_owner "$@"; }
 END_OF_THIS_PART
@@ -2461,6 +2464,8 @@ cat > "$1/touch.bash" <<'END_OF_THIS_PART' || return
 #   $ touch a.log new ./new
 #   creates 1 file: new
 #   changes the time of 1 file (10 B): a.log
+#   $ touch .//new
+#   creates 1 file: new
 #   $ touch "my file" -- -odd
 #   creates 2 files: my file  -odd
 #   $ touch -c new a.log
@@ -2558,7 +2563,7 @@ cat > "$1/truncate.bash" <<'END_OF_THIS_PART' || return
 # kind: 1
 # options: -c, -s 9, -r b.log, --no-create, --size=9, --size=+1K, --reference=b.log
 # declined: -o, --io-blocks, -s 99T
-# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; cp b.log c.log; mkdir old closed; ln -s a.log link; ln -s nowhere lost; echo 1 > 'my file'; chmod 444 c.log; chmod 0 closed
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; cp b.log c.log; mkdir old closed; ln -s a.log link; ln -s nowhere lost; echo 1 > 'my file'; cp a.log tool; chmod 4755 tool; chmod 444 c.log; chmod 0 closed
 # examples:
 #   $ truncate -r b.log a.log
 #   changes the length of 1 file (10 B): a.log
@@ -2579,6 +2584,10 @@ cat > "$1/truncate.bash" <<'END_OF_THIS_PART' || return
 #   cuts 1 B off the end of 1 file: b.log
 #   $ truncate -s %4 a.log
 #   changes the length of 1 file (10 B): a.log
+#   $ truncate -s 10 tool
+#   tool will no longer run with the rights of its owner or group
+#   changes permissions on 1 file (10 B): tool
+#   $ sudo truncate -s 10 tool
 #   $ truncate -s 0 link
 #   empties 1 file (10 B): a.log
 #   $ truncate -s 0 lost
@@ -2614,7 +2623,7 @@ _owl_size() { # a size such as 10, 4K or 2MB into size
 _owl_truncate() {
   _owl_load touch || return
   local w f fresh op= size= base= old new i=-1 j=0 ino opts real=() facts=() there=() keep=() cut=0 human
-  local -A val=() now=() first=() name=(); local order=()
+  local -A val=() now=() first=() name=() drop=(); local order=() m g dropped=0 drops= groups=
   _owl_all "$@" && _owl_options cor:s: 'no-create/c io-blocks/o reference/r: size/s:' "${reply[@]}" || return
   _owl_twice s && return
   [[ $opts == *o* ]] && { why="--io-blocks is not covered yet"; return; }
@@ -2632,7 +2641,7 @@ _owl_truncate() {
   fi
   _owl_enough; _owl_real "${args[@]}" || return
   for w in "${args[@]}"; do [[ -f $w ]] && there+=("$w"); done
-  (( ${#there[@]} )) && readarray -t facts < <(stat -L -c '%d:%i %s' -- "${there[@]}" 2>/dev/null)
+  (( ${#there[@]} )) && readarray -t facts < <(stat -L -c '%d:%i %s %a %g' -- "${there[@]}" 2>/dev/null)
   for w in "${args[@]}"; do
     (( i++ )); [[ $opts == *c* && ! -e $w ]] && { _owl_hidden "$w" && return; _owl_blocked "$w"; continue; }
     if [[ -e $w && ! -L $w ]]; then f=$w fresh=; else _owl_target "$w" "${real[i]}" || { [[ $why ]] && return; continue; }; fi
@@ -2640,7 +2649,14 @@ _owl_truncate() {
     elif [[ -d $f ]]; then _owl_fails "$f is a folder, so truncate skips it"; continue
     elif [[ ! -f $f ]]; then _owl_fails "$f is not a regular file, so truncate skips it"; continue
     elif [[ ! -w $f && ! $sudo ]]; then why="you may not change $f"; return
-    else ino=${facts[j]% *} old=${facts[j++]##* }; fi
+    else
+      read -r ino old m g <<< "${facts[j++]}"; m=$(( 8#$m ))
+      if (( m & 06000 && EUID )) && [[ ! $root ]]; then                    # Linux takes these bits away, even when the length stays the same
+        _owl_load chmod || return
+        if (( m & 04000 || (m & 02010) == 02010 )); then drop[$ino]=1
+        elif ! _owl_member "$g"; then why="$f belongs to a group you are not in"; return; fi
+      fi
+    fi
     if [[ ! ${first[$ino]} ]]; then order+=("$ino") name[$ino]=$f first[$ino]=$old; [[ $fresh ]] && first[$ino]=new; fi
     old=${now[$ino]:-$old}; (( ${#base} )) && old=$base
     case $op in
@@ -2652,12 +2668,15 @@ _owl_truncate() {
   done
   for ino in "${order[@]}"; do
     f=${name[$ino]} new=${now[$ino]} old=${first[$ino]}
+    [[ ${drop[$ino]} ]] && { (( dropped++ )) || drops=$f; }
     if [[ $old == new ]]; then make+=("$f")
     elif (( new > old )); then chg+=("$f") what='the length of'; _owl_mark
     elif (( new < old && new )); then keep+=("$f") cut=$(( cut + old - new ))
-    elif (( new < old )); then chg+=("$f") what=empties; _owl_mark; fi
+    elif (( new < old )); then chg+=("$f") what=empties; _owl_mark
+    elif [[ ${drop[$ino]} ]]; then chg+=("$f") what='permissions on'; _owl_mark; fi
   done
   (( ${#keep[@]} )) && { _owl_human $cut; chg+=("${keep[@]}") what="cuts $human off the end of"; _owl_mark; }
+  (( dropped )) && _owl_dropped
 }
 END_OF_THIS_PART
 }

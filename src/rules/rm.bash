@@ -67,7 +67,7 @@ _owl_rm() {
   for p in "${args[@]}"; do
     [[ $force && -d $p && ${todo[0]} ]] && late+=("$p")
     if [[ $p =~ ^/+$ ]]; then
-      warn+=("this is your entire system")
+      warn+=("this is your entire system") grave+=("this is your entire system")
       if [[ ! $rec ]]; then _owl_fails "$p is a folder, so rm skips it without -r"
       elif [[ "${flags[*]}" =~ .*(--no-preserve-root|--preserve-root) && ${BASH_REMATCH[1]} == --no* ]]; then todo+=("$p")
       else _owl_fails "rm refuses to delete $p itself"; fi
@@ -79,8 +79,8 @@ _owl_rm() {
     [[ -e $p ]] && case ${p%"${p##*[!/]}"} in . | .. | */. | */..) _owl_fails "rm refuses to delete $p"; continue ;; esac
     if [[ -d $p && ! -L $p ]]; then                                      # link/ too: rm empties its folder and keeps the link
       if [[ $rec ]]; then
-        [[ -n $HOME && $p -ef $HOME ]] && warn+=("this is your whole home folder")
-        [[ $p =~ ^/+[^/]+/*$ ]] && sys+=("$p")
+        [[ -n $HOME && $p -ef $HOME ]] && { warn+=("this is your whole home folder"); grave+=("this is your whole home folder"); }
+        [[ $p =~ ^/+[^/]+/*$ ]] && { sys+=("$p"); top+=("$p"); }
         todo+=("$p")
       elif _owl_has d dir; then if _owl_empties "$p"; then todo+=("$p"); else _owl_fails "$p is not empty, so rm refuses it"; fi
       else _owl_fails "$p is a folder, so rm skips it without -r"; fi
@@ -115,7 +115,7 @@ _owl_rm() {
     [[ $lap ]] && { _owl_once "${found[@]}" || return; found=("${reply[@]}"); }
   fi
   (( ${#sys[@]} )) && warn+=("includes top-level system folders: ${sys[*]:0:6}")
-  [[ $rec ]] && (( ${#todo[@]} )) && { _owl_mounts; (( ${#mounts[@]} )) && { _owl_rm_mounts || return; }; }
+  (( ${#todo[@]} )) && { [[ $rec ]] || _owl_has d dir; } && { _owl_mounts; (( ${#mounts[@]} )) && { _owl_rm_mounts || return; }; }
   del+=("${found[@]}")
   p=                                                                     # questions come first: only three notes fit on screen
   if [[ $ask == once ]]; then [[ $rec || ${#args[@]} -gt 3 ]] && (( ${#args[@]} )) && p="it will ask once before deleting" asks=1
@@ -130,25 +130,52 @@ _owl_mounts() { # where disks and other folders are attached, into mounts
   while read -r _ _ _ _ p _; do [[ $p != / ]] && { printf -v p %b "$p"; mounts+=("$p"); }; done < /proc/self/mountinfo
 } 2>/dev/null
 _owl_rm_mounts() { # rm empties a folder where a disk is attached, but the folder itself stays, and so do the ones around it
-  local i m p q f dev left=() held=() lost=() more_than_one; local -A stays=()
+  local i m p q f dev left=() held=() lost=() skips=() rest old= more_than_one; local -A stays=() bare=()
   _owl_once "${todo[@]}" || return
   for i in "${!todo[@]}"; do
     p=${todo[i]%"${todo[i]##*[!/]}"}; [[ -d ${todo[i]} && ! -L $p && ${todo[i]} =~ [^/] ]] || continue
     for m in "${mounts[@]}"; do
       [[ $m == "${keys[i]}" || $m == "${keys[i]}"/* ]] || continue
       [[ $apart ]] && { why="--preserve-root=all with attached disks is not covered yet"; return 1; }
-      q=$p${m#"${keys[i]}"}; last=fail held+=("$q")
-      if _owl_has '' one-file-system && [[ $q != "$p" && $(stat -c %d -- "$q") != $(stat -c %d -- "$p") ]]; then
-        for f in "${found[@]}"; do [[ $f == "$q"/* ]] && stays[$f]=1; done
-      elif [[ $q != "$p" ]]; then lost+=("$q"); fi
-      while stays[$q]=1; [[ $q != "$p" ]]; do q=${q%/*}; done
+      rest=${m#"${keys[i]}"} rest=${rest#/} last=fail; f=${todo[i]}; [[ $f == */ ]] || f+=/; q=$f$rest; [[ $rest ]] || q=$p      # as find writes it
+      held+=("$q"); [[ -d $q ]] && _owl_empty "$q" && bare[$i/$q]=$rest
+      if _owl_has '' one-file-system && [[ $rest && $(stat -c %d -- "$q") != $(stat -c %d -- "$p") ]]; then
+        for dev in "${found[@]}"; do [[ $dev == "$q"/* ]] && stays[$dev]=1; done
+      elif [[ $rest ]]; then lost+=("$q"); fi
+      while [[ $rest ]]; do stays[$f$rest]=1; [[ $rest == */* ]] || break; rest=${rest%/*}; done
       stays[${todo[i]}]=1
     done
   done
+  (( ${#bare[@]} )) && { _owl_rm_skips || return; }
   (( ${#stays[@]} )) || return 0
   (( ${#lost[@]} )) && { _owl_list "${lost[@]}"; warn+=("what is on the disk${more_than_one:+s} attached at $f goes too"); }
   _owl_list "${held[@]}"; if [[ $more_than_one ]]; then note+=("disks or folders are attached at $f, so these stay"); else note+=("$f is where a disk or folder is attached, so it stays"); fi
   for f in "${found[@]}"; do [[ ${stays[$f]} ]] || left+=("$f"); done; found=("${left[@]}")
+}
+_owl_rm_skips() { # before 9.0, rm had a bug: when it can't delete an empty folder, it leaves out the file that comes next
+  local release d k was n t
+  read -r release < <(LC_ALL=C command rm --version 2>/dev/null); [[ $release == *" "[1-8].* ]] || return 0
+  for k in "${!bare[@]}"; do
+    i=${k%%/*} q=${k#*/}
+    if [[ ! ${bare[$k]} ]]; then
+      for (( n = 0; n < ${#args[@]}; n++ )); do [[ ${args[n]} == "${todo[i]}" ]] && break; done; f=${args[n+1]}
+      (( n + 1 >= ${#args[@]} )) || [[ -d $f && ! -L $f ]] || { why="this version of rm has a bug: it may leave out $f, because it cannot delete $q"; return 1; }
+      continue
+    fi
+    d=${q%/*}/ was=; [[ $rec ]] || continue
+    while IFS=$'\t' read -r -d '' t f; do                                  # in the order in which rm meets them
+      if [[ $was ]]; then was=; [[ $t == d ]] || { stays[$d$f]=1; skips+=("$d$f"); }
+      elif [[ ${bare[$i/$d$f]+x} ]]; then was=1; fi
+    done < <(find "${d/#-/./-}" -mindepth 1 -maxdepth 1 -printf '%y\t%f\0' 2>/dev/null)
+  done
+  (( ${#skips[@]} )) || return 0
+  t=(); for p in "${skips[@]}"; do
+    n=0 f=$(realpath -m -- "${p%/*}")/${p##*/}; for d in "${keys[@]}"; do [[ $f == "$d" || $f == "$d"/* ]] && (( n++ )); done
+    (( n > 1 )) && { why="$p comes up twice, and this version of rm has a bug and may leave it out"; return 1; }
+    [[ $f == /@(dev|proc|sys)/* ]] || t+=("$p")                          # what the kernel puts there is no file to miss
+  done
+  (( ${#t[@]} )) || return 0
+  _owl_list "${t[@]}"; note+=("this version of rm has a bug and leaves out $f, next to an attached disk")
 }
 _owl_list() { # names : the first three and how many more, into f. The caller's more_than_one says if there are several
   local p l=(); local -A once=(); for p in "$@"; do [[ ${once[$p]} ]] || l+=("$p"); once[$p]=1; done

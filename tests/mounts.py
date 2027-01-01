@@ -16,6 +16,11 @@ CASES = {  # command: a row the preview must have
     'rm -rf --one-file-system box': 'disks or folders are attached at box/blank, box/in/disk, so these stay',
     'rm -rf box/in/disk': 'box/in/disk is where a disk or folder is attached, so it stays',
     'rm -rf box/in/disk/': 'box/in/disk is where a disk or folder is attached, so it stays',
+    'rm -rf box//': 'what is on the disks attached at box//blank, box//in/disk goes too',
+    'rm -rf box/blank box/f': '',  # rm before 9.0 leaves out the file after an empty disk
+    'rm -rf box/f box/blank': 'box/blank is where a disk or folder is attached, so it stays',
+    'rm -d box/blank box/free': 'box/blank is where a disk or folder is attached, so it stays',
+    'rm -r box box/f': '',
     'rm -rf box/free': '',
     'rm -rf --preserve-root=all box': 'no preview: --preserve-root=all with attached disks is not covered yet',
     'rm -rf --preserve-root=all box/free': '',
@@ -25,7 +30,7 @@ CASES = {  # command: a row the preview must have
     'ln box/f box/in/disk': 'box/f is on another disk, so it cannot get a second name there',
     'mv box/f box/in/disk': '',
 }
-RUN = '''cd /work || exit; echo f > box/f; echo d > box/in/disk/d; mkdir box/free
+RUN = '''cd /work || exit; echo f > box/f; for f in a b c d e g h; do echo $f > box/$f; done; echo d > box/in/disk/d; mkdir box/free
 enable -f /opt/bashowl/bashowl.so bashowl && bashowl on /opt/bashowl/engine.bash
 bashowl explain "$1"; echo ==; BASHOWL_RAW=1; bashowl explain "$1"; echo ==; find box | sort; echo ==; eval "$1" 2>/dev/null; find box 2>/dev/null | sort'''
 

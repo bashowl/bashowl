@@ -42,8 +42,8 @@ This box is never ticked for good. It comes back with each version.
   Check: a test with `rm -rf $x/`, inside a container.
 - [x] `rm` says when it will ask about a read-only file.
   Check: a test compares it with what rm really asks, in a terminal.
-- [ ] GitHub runs all of this for every pull request, and the README shows the numbers for each system. Today it only compares
-  previews that don't delete anything.
+- [ ] GitHub runs all of this for every pull request, and the README shows the numbers for each system. Both are there; what is
+  missing is the check.
   Check: a pull request that breaks a deletion preview on purpose turns red.
 
 ## 0.2 Room for hundreds of commands

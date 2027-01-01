@@ -54,31 +54,26 @@ that `sudo echo hi > file` does not do what it seems to.
 
 ## How it is tested
 
-`make check` makes up random commands in scratch folders, asks for each preview, really runs the command, and compares.
-Results for version 0.0, leaving out commands that delete files:
+The tests make up random commands in scratch folders, ask for each preview, really run the command, and compare. GitHub does this for every
+pull request, in a container of each system and as an ordinary user. Some files in the folders are read-only, as in real life.
+These are the numbers for the code as it is now:
 
-| System | bash | Previews | Exactly right | Said "no preview" |
+| System | bash | Exactly right | Of these, deletions | Said "no preview" |
 |---|---|---|---|---|
-| Debian 12 | 5.2.15 | 2,625 | 2,625 | 375 |
-| Debian 13 | 5.2.37 | 2,625 | 2,625 | 375 |
-| Debian testing | 5.3.15 | 2,625 | 2,625 | 375 |
-| Ubuntu 24.04 | 5.2.21 | 2,588 | 2,588 | 412 |
+| Debian 12 | 5.2.15 | 1,123 of 1,123 | 349 | 206 |
+| Debian 13 | 5.2.37 | 1,127 of 1,127 | 342 | 202 |
+| Debian testing | 5.3.15 | 1,137 of 1,137 | 338 | 192 |
+| Ubuntu 22.04 | 5.1.16 | 1,118 of 1,118 | 337 | 211 |
+| Ubuntu 24.04 | 5.2.21 | 1,128 of 1,128 | 331 | 201 |
+| Fedora 45 | 5.3.15 | 1,113 of 1,113 | 326 | 216 |
 
-Some files in the scratch folders are read-only, as in real life, and the commands run as an ordinary user. The Debian runs
-happen in containers. In this table those had no git, so its git previews are from Ubuntu only. The tests now use images with
-git, made from `tests/Dockerfile`, and compare the git previews there too.
+Deletions are `rm`, `find -delete` and `git clean`. About a quarter of all commands come from a fixed list of old mistakes, and the rest are random.
+[The latest runs](https://github.com/bashowl/bashowl/actions/workflows/check.yml) show their own numbers, which differ a little each time.
 
-Commands that delete files run only inside containers, with `make check-debian` and `make check-others`. Three runs in a row, with the code as it is now.
-About a quarter of these commands come from the fixed list of old mistakes, and the rest are random:
+On each system, every run also types into a real terminal: previews and everyday keys, 37 setups with options, traps and prompts of their own, 900 random
+keys next to a plain bash, the tools named above, empty variables with `rm`, and what `rm` really asks.
 
-| System | `rm` | `find -delete` | `git clean` | Exactly right |
-|---|---|---|---|---|
-| Debian 12 | 605 | 284 | 147 | all 1,036 |
-| Debian 13 | 653 | 265 | 149 | all 1,067 |
-| Debian testing | 618 | 247 | 138 | all 1,003 |
-| Ubuntu 22.04 | 613 | 275 | 141 | all 1,029 |
-| Ubuntu 24.04 | 569 | 279 | 146 | all 994 |
-| Fedora 45 | 606 | 263 | 124 | all 993 |
+`make check` is the short version for your own computer. It takes 15 seconds and leaves out commands that delete files.
 
 ## Known limits
 

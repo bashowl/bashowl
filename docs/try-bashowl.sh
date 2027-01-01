@@ -2362,7 +2362,7 @@ cat > "$1/tar.bash" <<'END_OF_THIS_PART' || return
 # declined: --same-owner, -F ./x.sh, --info-script=./x.sh, --new-volume-script=./x.sh, -L 9, --tape-length=9, -M, --multi-volume,
 #     --volno-file=x, -G, -g x, --incremental, --listed-incremental=x, -K a.log, --starting-file=a.log, -I ./x.sh, --to-command=./x.sh,
 #     --checkpoint-action=exec=./x.sh
-# folder: mkdir -p web/img old; echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; echo '<p>' > web/index.html; echo png > web/img/logo.png; tar cf a.tar a.log b.log; tar czf web.tgz web; echo '<h1>' > web/index.html; echo new > a.log; rm b.log; ln -s old link; echo 1 > 'my file'; echo 2 > -odd
+# folder: mkdir -p web/img old; echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; echo '<p>' > web/index.html; echo png > web/img/logo.png; tar cf a.tar a.log b.log; tar czf web.tgz web; echo '<h1>' > web/index.html; echo new > a.log; rm b.log; ln -s old link; echo 1 > 'my file'; echo 2 > -odd; mkdir -p shut/in; echo 1 > shut/in/f; tar cf shut.tar shut; echo 22 > shut/in/f; chmod 555 shut
 # examples:
 #   $ tar -xf a.tar
 #   overwrites 1 file (4 B): a.log
@@ -2390,6 +2390,8 @@ cat > "$1/tar.bash" <<'END_OF_THIS_PART' || return
 #   the old one stays as a.log~
 #   $ tar xf web.tgz --one-top-level
 #   overwrites 2 files (9 B): web/img/logo.png  web/index.html
+#   $ tar xf shut.tar --recursive-unlink
+#   no preview: you may not change what is in shut
 #   $ tar xf a.tar -C nofolder
 #   there is no folder nofolder, so tar will stop
 #   $ tar xf nofile
@@ -2956,6 +2958,9 @@ _owl_tar_bare() { # folder : is it empty by then?
 }
 _owl_tar_empty() { # folder : --recursive-unlink deletes all that is in it
   local x; _owl_under "${1%/}/"; (( more )) && { why="there are too many files in $1 to follow"; return 1; }
+  [[ $root_ ]] || for x in "${found[@]}"; do
+    [[ ${kind[$x]} == d && ! ( -r $x && -w $x && -x $x ) ]] && { [[ -r $x ]] && _owl_empty "$x" || { x=${x%/}; why="you may not change what is in ${x#./}"; return 1; }; }
+  done
   for x in "${found[@]:1}"; do [[ $1 == ./* ]] || x=${x#./}; [[ ${new[$x]} ]] || gone[$x]=1; done
 }
 _owl_tar_put() { # name type : one name from the list. j is its number

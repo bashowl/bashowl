@@ -208,6 +208,7 @@ def install(deb):
         os.makedirs(deb + '/opt/owl', exist_ok=True)
         for f in ('bashowl.so', 'engine.bash', 'bashowl.bash'):
             shutil.copy(f'{SRC}/{f}', deb + '/opt/owl')
+        shutil.copytree(SRC + '/rules', deb + '/opt/owl/rules', dirs_exist_ok=True)
 
 
 def setup(deb):

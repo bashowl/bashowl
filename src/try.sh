@@ -24,6 +24,9 @@ file_engine() { cat <<'END_OF_THIS_PART'
 @@ src/engine.bash
 END_OF_THIS_PART
 }
+file_rules() { # folder : one file for each command
+@@rules
+}
 file_loader() { cat <<'END_OF_THIS_PART'
 @@ src/bashowl.bash
 END_OF_THIS_PART
@@ -38,7 +41,7 @@ END_OF_THIS_PART
 loads() { bash --norc -c 'enable -f "$1/bashowl.so" bashowl' x "$1" 2>/dev/null; }
 
 unpack() { # folder : writes the program there and checks that this bash can load it
-  file_engine > "$1/engine.bash" && file_loader > "$1/bashowl.bash" || return 1
+  mkdir "$1/rules" && file_rules "$1/rules" && file_engine > "$1/engine.bash" && file_loader > "$1/bashowl.bash" || return 1
   local cc; cc=$(command -v gcc || command -v cc || command -v clang)
   if [ -n "$cc" ]; then
     file_c > "$1/bashowl.c"
@@ -109,6 +112,9 @@ install_it() {
   for f in bashowl.so engine.bash bashowl.bash; do   # replace each file in one step: open shells may be using it
     cp "$folder/tool/$f" "$home/.$f.new" && mv -f "$home/.$f.new" "$home/$f" || fail "Could not write to $home."
   done
+  # Shells that are open notice the new engine.bash, and stop before they mix the old one with new rules.
+  rm -rf "$home/.rules.new" && cp -r "$folder/tool/rules" "$home/.rules.new" && rm -rf "$home/rules" &&
+    mv "$home/.rules.new" "$home/rules" || fail "Could not write to $home."
   short=${home/#"$HOME"\//\~/}
   say "bashowl is in $short." '' "To switch it on, run this line and open a new terminal:" '' \
       "    echo '[ -r $short/bashowl.bash ] && . $short/bashowl.bash' >> ~/.bashrc" '' \

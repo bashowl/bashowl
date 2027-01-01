@@ -36,8 +36,8 @@ Debian 14 is a goal of its own, next to the versions. Its section comes after 0.
 
 ## In every version
 
-- [ ] You: merge the pull requests, and make the release on GitHub. Claude Code can't push tags from the browser.
-  Check: the release page shows the new version, and its changes match CHANGELOG.md.
+- [ ] You: merge the pull requests.
+  Check: main has them, and its checks on GitHub are green.
 
 This box is never ticked for good. It comes back with each version.
 
@@ -65,13 +65,12 @@ This box is never ticked for good. It comes back with each version.
   Check: a test with `rm -rf $x/`, inside a container.
 - [x] `rm` says when it will ask about a read-only file.
   Check: a test compares it with what rm really asks, in a terminal.
-- [ ] GitHub runs all of this for every pull request, and the README shows the numbers for each system. Both are there; what is
-  missing is the check.
+- [x] GitHub runs all of this for every pull request, and the README shows the numbers for each system.
   Check: a pull request that breaks a deletion preview on purpose turns red.
 
 ## 0.2 Room for hundreds of commands, 1 to 4 January
 
-- [ ] Each command lives in its own file in `rules/`, which names its kind, the options it handles and its examples. The file is
+- [x] Each command lives in its own file in `src/rules/`, which names its kind, the options it handles and its examples. The file is
   loaded only when that command is typed.
   Check: `make check` and `make check-debian` give the same previews as before for today's 13 commands, with the same seeds.
 - [ ] The examples in a rule are its tests.
@@ -221,6 +220,8 @@ line from 0.2 that there is no preview. A command that is added to the list coun
 
 ## 1.0 Ready for everyone, 26 to 31 January
 
+- [ ] You: make the release on GitHub, once everything below is ticked. Claude Code can't push tags from the browser.
+  Check: the release page shows 1.0, and its changes match CHANGELOG.md.
 - [ ] You: find someone outside the project for a security review, by 10 January. They can start on the 11th, and their report is needed
   by the 25th, because the beta for Debian needs it too. What changes in the engine after that, they read before the release.
   Check: their report is linked in the README, and everything serious in it is fixed.

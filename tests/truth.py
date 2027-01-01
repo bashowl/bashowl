@@ -635,6 +635,9 @@ KNOWN = {
         'chmod 700 link link/',
         'chmod -v 700 link/. link',
     ],
+    'no words': [  # a command with nothing after it, which mostly is an error
+        *(f'{c} {then} cp a.log new.txt' for c in ('mv', 'cp', 'chmod', 'sed', 'tar', 'git', 'kill', 'dd', 'tee', 'find') for then in ('&&', '||')),
+    ],
     'dd': [
         'dd if=closed of=new.img',
         'dd if=closed of=a.log',
@@ -679,6 +682,7 @@ KNOWN = {
     ],
 }
 KNOWN_REMOVALS = {
+    'no words with rm': ['rm && cp a.log new.txt', 'rm || cp a.log new.txt'],
     'find': [
         "find . -delete -name '*.log'",
         "find src -type f -delete -name '*.c'",
@@ -854,6 +858,7 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
     ],
 }
 KNOWN_LOCKED = {  # These in a folder where notes.txt is read-only. link.txt leads to it, and chain leads to link.txt
+    'chmod': ['chmod 600 notes.txt', 'chmod -R 700 notes.txt docs'],  # its owner may, also without the right to write
     'cp': ['cp -f a.log link.txt', 'cp --force -d a.log link.txt && cp a.log new.txt', 'cp -rf a.log chain', 'cp -f a.log notes.txt'],
 }
 KNOWN_SHUT = {  # And these in a folder where build is read-only
@@ -953,7 +958,7 @@ def one(job):
     a = snap(D)
     out = sh(
         D,
-        f'enable -f {PLUGIN}/bashowl.so bashowl && source {PLUGIN}/engine.bash && BASHOWL_RAW=1 bashowl explain "$1"',
+        f'enable -f {PLUGIN}/bashowl.so bashowl && bashowl on {PLUGIN}/engine.bash && BASHOWL_RAW=1 && bashowl explain "$1"',
         c,
     ).stdout
     b = snap(D)

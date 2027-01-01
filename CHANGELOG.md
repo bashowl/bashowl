@@ -51,6 +51,7 @@ Wrong previews that are fixed:
 - `tee nodir/../new.txt new.txt`, where `nodir` doesn't exist, creates new.txt through the second name. The preview showed nothing created.
 - `rm`, `chmod` and `tee` count a file once, also when it comes up twice as `a.log ./a.log`.
 - On a system without `diff`, such as Fedora's container image, `sed -i` showed that nothing changes. It now says "no preview: this needs diff".
+- A command with no words after it, as in `rm && cp a b` or `git && cp a b`, mostly ends with an error. The preview took it for a success.
 
 When a command asks:
 
@@ -68,6 +69,7 @@ New "no preview" answers, where the answer isn't clear:
 - `sed -i` with several files and a script with `q`, which ends sed for the files after it.
 - `>` onto a file that the command itself works on, as in `mv b.log new > b.log`.
 - `tar` with two jobs at once, such as `-t` and `-x`.
+- `pkill -u root name` and other options with a word after them, and `killall` with two names. They showed nothing.
 - `find -delete` with `-quit`, `-links`, `-L`, folders inside each other, or some mixes with `-empty`, `-xtype` or `-writable`.
 - `mv` or `cp -r` with two different folders of the same name, or `cp -r` with a name inside a folder that an earlier one changes.
 - What comes after `&&` or `||` when `mv -n` or `cp -n` leaves a file alone: some versions, such as mv on Ubuntu 24.04, call that an error.
@@ -94,6 +96,7 @@ In your shell:
 - It is now tested next to bash-completion, fzf, starship and bash-preexec, loaded before or after them.
 - With ble.sh there are no previews, because ble.sh draws the line itself. A new terminal says so when ble.sh is loaded first, and
   `bashowl status` always does. Before, it only said "bashowl is on".
+- After an update, or when bashowl is removed, shells that are still open say "no preview: bashowl was updated or removed, so open a new terminal".
 - With `set -k`, no preview came at all, without a reason. It now says "no preview: set -k is on".
 
 On 32-bit systems:
@@ -103,6 +106,10 @@ On 32-bit systems:
 For Debian:
 
 - There is a Debian source package in `debian/`, with its own tests. It isn't in Debian yet. `make deb` now builds with it and needs `debhelper`.
+
+For people who add commands:
+
+- Each command has its own file in `src/rules/`. It says at its top which options it handles, and is read only when somebody types that command.
 
 ## 0.0
 

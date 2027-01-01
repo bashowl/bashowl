@@ -1,5 +1,5 @@
 # make            build the plugin (needs only gcc; no bash headers)
-# make check      compare 1,000 previews with what the commands really do, in scratch folders under /tmp, and check the help texts
+# make check      ask for a preview with every option the rules list, compare 1,000 previews with what the commands really do, in scratch folders under /tmp, and check the help texts
 # make check-debian   the same inside Debian 12, 13 and testing with git and sudo, and with commands that delete files (podman or docker)
 # make check-others   the same inside Ubuntu 22.04, Ubuntu 24.04 and Fedora
 # make check-typing   type into a real bash inside all six systems (add -j9 -O to run nine at once: 6 minutes)
@@ -18,6 +18,7 @@ src/bashowl.so: src/bashowl.c
 
 check: all
 	python3 tests/help.py
+	python3 tests/rules.py
 	python3 tests/truth.py 1000
 
 DEBIAN := 12 13 testing
@@ -40,16 +41,18 @@ $(BESIDE): all
 
 try: docs/try-bashowl.sh
 
-docs/try-bashowl.sh: src/try.sh src/bashowl.c src/engine.bash src/bashowl.bash src/bashowl.so tools/pack.sh
+docs/try-bashowl.sh: src/try.sh src/bashowl.c src/engine.bash $(wildcard src/rules/*.bash) src/bashowl.bash src/bashowl.so tools/pack.sh
 	sh tools/pack.sh > $@.new && bash -n $@.new && mv $@.new $@
 
 install: all
 	install -Dm644 src/bashowl.so    $(DESTDIR)$(PREFIX)/lib/bashowl/bashowl.so
 	install -Dm644 src/engine.bash      $(DESTDIR)$(PREFIX)/share/bashowl/engine.bash
+	install -d $(DESTDIR)$(PREFIX)/share/bashowl/rules
+	install -m644 src/rules/*.bash   $(DESTDIR)$(PREFIX)/share/bashowl/rules
 	install -Dm644 src/bashowl.bash  $(DESTDIR)$(PREFIX)/share/bashowl/bashowl.bash
 	install -Dm755 src/bashowl.sh    $(DESTDIR)$(PREFIX)/bin/bashowl
 	install -Dm644 src/bashowl.1     $(DESTDIR)$(PREFIX)/share/man/man1/bashowl.1
-	sed -i "s/@COMMANDS@/$$(sed -n "s/ /, /g; s/^BASHOWL_COMMANDS='\(.*\)'.*/\1/p" src/engine.bash)/" $(DESTDIR)$(PREFIX)/share/man/man1/bashowl.1
+	sed -i "s/@COMMANDS@/$$(echo $(sort $(basename $(notdir $(wildcard src/rules/*.bash)))) | sed 's/ /, /g')/" $(DESTDIR)$(PREFIX)/share/man/man1/bashowl.1
 	sed -i 's|/usr/share|$(PREFIX)/share|g; s|/usr/lib|$(PREFIX)/lib|g' $(DESTDIR)$(PREFIX)/share/bashowl/bashowl.bash $(DESTDIR)$(PREFIX)/bin/bashowl $(DESTDIR)$(PREFIX)/share/man/man1/bashowl.1
 
 # Built from a copy, because dpkg-buildpackage writes next to the folder it builds.

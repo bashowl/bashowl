@@ -57,4 +57,5 @@ One line for each choice, newest last.
 - On GitHub each system is one job that runs every check after the other, also when an earlier one failed, so that one look shows all that is wrong. The jobs run side by side.
 - GitHub's jobs use podman as an ordinary user, as CONTRIBUTING.md suggests, because that is what most people here will have. Cloud sessions use docker as root, so both are tried.
 - The numbers in the README are copied by hand from a run on GitHub. A job that writes them would need the right to change main.
+- 1.0 is the first release after 0.0, with 31 January 2027 as its target. 0.2 to 0.9 are steps in PLAN.md and aren't released, because 0 is only the beta.
 - The typing tests unblock all signals before they start bash. `podman run --init` starts everything with Ctrl-Z blocked, and a real terminal doesn't.

@@ -66,19 +66,20 @@ that `sudo echo hi > file` does not do what it seems to.
 ## How it is tested
 
 The tests make up random commands in scratch folders, ask for each preview, really run the command, and compare. GitHub does this for every
-pull request, in a container of each system and as an ordinary user. Some files in the folders are read-only, as in real life.
+pull request, in a container of each system and as an ordinary user. Some files in the folders are read-only, as in real life. For
+`chmod`, `chown`, `touch` and their relatives, some files also belong to somebody else, and some commands run with `sudo` or as root.
 These are the numbers for the code as it is now:
 
 | System | bash | Exactly right | Of these, deletions | Said "no preview" |
 |---|---|---|---|---|
-| Debian 12 | 5.2.15 | 1,179 of 1,179 | 325 | 185 |
-| Debian 13 | 5.2.37 | 1,167 of 1,167 | 331 | 197 |
-| Debian testing | 5.3.15 | 1,180 of 1,180 | 347 | 184 |
-| Ubuntu 22.04 | 5.1.16 | 1,177 of 1,177 | 324 | 187 |
-| Ubuntu 24.04 | 5.2.21 | 1,165 of 1,165 | 357 | 199 |
-| Fedora 45 | 5.3.15 | 1,163 of 1,163 | 343 | 201 |
+| Debian 12 | 5.2.15 | 1,323 of 1,323 | 280 | 196 |
+| Debian 13 | 5.2.37 | 1,336 of 1,336 | 304 | 183 |
+| Debian testing | 5.3.15 | 1,331 of 1,331 | 273 | 188 |
+| Ubuntu 22.04 | 5.1.16 | 1,321 of 1,321 | 253 | 198 |
+| Ubuntu 24.04 | 5.2.21 | 1,315 of 1,315 | 275 | 204 |
+| Fedora 45 | 5.3.15 | 1,310 of 1,310 | 256 | 209 |
 
-Deletions are `rm`, `find -delete` and `git clean`. About a quarter of all commands come from a fixed list of old mistakes, and the rest are random.
+Deletions are `rm`, `find -delete` and `git clean`. About a third of all commands come from a fixed list of old mistakes, and the rest are random.
 [The latest runs](https://github.com/bashowl/bashowl/actions/workflows/check.yml) show their own numbers, which differ a little each time.
 
 On each system, every run also types into a real terminal: previews and everyday keys, 42 setups with options, traps and prompts of their own, 900 random

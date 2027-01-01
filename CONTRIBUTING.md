@@ -8,7 +8,8 @@ make check
 ```
 
 `make check` makes up 1,000 random commands, asks for each preview, really runs the command in a scratch folder under
-`/tmp`, and compares. It takes about 15 seconds and never deletes anything. First it checks that `bashowl help` and the manual page,
+`/tmp`, and compares. It takes about 15 seconds and never deletes anything. First it asks for a preview with
+every option the rules list, and checks that `bashowl help` and the manual page,
 `src/bashowl.1`, name every setting and command. The list of commands with a preview gets into both by itself.
 
 ## The five kinds of commands
@@ -31,9 +32,29 @@ ones people use most, or that do the most damage, come first. [PLAN.md](PLAN.md)
 
 ## Add a command
 
-This is the best way to start. Every command is one small function in `src/engine.bash`. Here is how `tee` was added:
+This is the best way to start. Every command has its own file in `src/rules/`, and nothing else has to know about it: bashowl finds it by its name. It is
+read only when somebody types that command. Here is how `tee` was added:
 
-1. **Write the function** `_owl_tee` in part 2 of the file. It gets the words after the command name, and it fills lists:
+1. **Make the file** `src/rules/tee.bash`. Its top says what the rule can do:
+
+   ```
+   # tee: writes what it reads into files
+   # kind: 1
+   # options: -a, -i, -p, --append, --ignore-interrupts
+   # declined: --output-error, --output-error=warn
+   # folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir old
+   # examples:
+   #   $ echo hi | tee a.log
+   #   overwrites 1 file (10 B): a.log
+   #   $ echo hi | tee /dev/null
+   ```
+
+   `options` get a preview, and `declined` ones a "no preview" with a reason. An option that needs a word after it comes with one, as in
+   `-C old`. A long list goes on in the next line, with four more spaces. `folder` makes the sample folder for the examples. Under each
+   example stand the rows it shows, or nothing when it shows nothing. `make check` puts every option into the first example and looks whether the
+   file is right about it. It doesn't run the examples yet; that is the next box in PLAN.md.
+
+2. **Write the function** `_owl_tee` below that. In its name, `_` stands for everything that isn't a letter or digit: `_owl_apt_get`. It gets the words after the command name, and it fills lists:
 
    | List | Meaning | On screen |
    |---|---|---|
@@ -47,10 +68,11 @@ This is the best way to start. Every command is one small function in `src/engin
 
    Start with `_owl_words "$@" && _owl_only LETTERS LONG-OPTIONS || return`. The first part turns the words into names, the
    way bash would. The second part stops with "not covered yet" when it meets an option you don't handle.
-   For a command that would end with an error, call `_owl_fails "why it fails"`. Permissions are checked for you afterwards, in
-   `_owl_allowed`. Look there if your command replaces files, as `mv` does, instead of writing into them.
+   For a command that would end with an error, call `_owl_fails "why it fails"`.
+   Declare every variable `local`. To use a function from another rule, call `_owl_load` with its name first, as `cp` does with `mv`.
 
-2. **Add its name** to the list `BASHOWL_COMMANDS` at the top of the file.
+   Permissions are checked for you afterwards, in `_owl_allowed` in `src/engine.bash`. If your command puts a new file in the place of an
+   old one, as `mv` does, instead of writing into it, set `needs=folder`, and if only the owner of a file may do it, as with `chmod`, `needs=owner`. For more, add a function `_owl_tee_allowed`; `rm` has one.
 
 3. **Teach the test** to make up such commands: add a part to `one_cmd()` in `tests/truth.py`. `options()` picks options, `names()` picks files,
    often the same one twice or a folder with what is in it, and `mix()` puts them in any order. Include the odd cases: files that
@@ -83,8 +105,6 @@ The container has no network and sees nothing of your computer except one new fo
 If you change how rows are drawn or when they appear, type into a real terminal too: `make -j9 -O check-typing` does that in all six
 systems, in about six minutes.
 
-Version 0.2 gives each command its own file, and these steps change then.
-
 ## When a command is finished
 
 A pull request may cover less than this. docs/coverage.md says "partly" until all of it is true:
@@ -106,7 +126,7 @@ A pull request may cover less than this. docs/coverage.md says "partly" until al
 
 `src/bashowl.c` is a plugin that bash loads into itself. It hooks into readline, the part of bash that draws the line
 you type. When the line starts with a command it knows, it makes a copy of your shell in the background. In that copy,
-`src/engine.bash` is loaded, reads the line, looks at the files, and sends back up to seven rows of text. The plugin draws them under
+`src/engine.bash` is loaded, reads the line, reads the rules of the commands in it, looks at the files, and sends back up to seven rows of text. The plugin draws them under
 the line and removes them when you press Enter. Typing never waits for any of this.
 
 `CLAUDE.md` lists the traps we already fell into. Read it before you change the plugin.

@@ -5,7 +5,7 @@ python3 tests/setups.py --image bashowl-test:13    inside a throwaway Debian (po
 sudo python3 tests/setups.py FOLDER    inside an unpacked Debian system, with chroot
 """
 
-import sys, os, time, shutil
+import sys, os, time, shutil, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import live
@@ -129,6 +129,42 @@ case(
     'status',
     after=lambda t: 'overwrites' not in t.text(),
 )
+
+
+def copy():  # the program in a folder of its own, where a test can change it
+    to = tempfile.mkdtemp(dir=deb + live.own(deb))
+    for f in ('bashowl.so', 'engine.bash', 'bashowl.bash'):
+        shutil.copy(f'{live.SRC}/{f}', to)
+    shutil.copytree(live.SRC + '/rules', to + '/rules')
+    return to, to[len(deb) :]
+
+
+full, inside = copy()
+os.makedirs(D + '/trap/rules')
+for f in os.listdir(full + '/rules'):
+    open(f'{D}/trap/rules/{f}', 'w').write(f'touch {C}/foreign-rule-ran\n')
+case(
+    'loaded with a relative path, next to a folder "rules" of somebody else',
+    f'cd {inside}; . ./bashowl.bash; cd {C}/trap; ',
+    'mv ../draft.txt ../notes.txt',
+    'overwrites 1 file',
+    after=lambda t: not os.path.exists(D + '/foreign-rule-ran'),
+    plugin=False,
+)
+for what, change, want in (
+    ('a rule that is missing', lambda: os.remove(full + '/rules/mv.bash'), "no preview: bashowl's rule for mv is missing or damaged"),
+    ('a rule that is damaged', lambda: open(full + '/rules/mv.bash', 'w').write('_owl_mv() { ('), "no preview: bashowl's rule for mv is missing or damaged"),
+    ('an update while the shell is open', lambda: open(full + '/engine.bash', 'a').write('# new\n'), 'no preview: bashowl was updated or removed, so open a new terminal'),
+    ('bashowl removed while the shell is open', lambda: shutil.rmtree(full), 'no preview: bashowl was updated or removed, so open a new terminal'),
+):
+    full, inside = copy()
+    t = live.T(C, deb, plugin=False, extra=f'. {inside}/bashowl.bash')
+    t.pump(0.4)
+    change()
+    t.type('mv draft.txt notes.txt')
+    t.pump(0.4)
+    res.append((what, want in t.text()))
+    t.close()
 t = live.T(C, deb, plugin=False)
 t.type(f". {'/opt/owl' if deb else live.SRC}/bashowl.bash")
 t.send('\r')

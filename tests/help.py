@@ -9,7 +9,7 @@ import glob, os, re, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # These exist, but aren't for people: the engine asks the plugin with "expand", and the tests read BASHOWL_RAW.
-INTERNAL = {'expand', 'BASHOWL_COMMANDS', 'BASHOWL_RAW'}
+INTERNAL = {'expand', 'BASHOWL_RAW'}
 res = []
 
 
@@ -39,10 +39,10 @@ try:
         sys.exit(made.stdout)
     lib, share, page = tmp + '/lib/bashowl', tmp + '/share/bashowl', tmp + '/share/man/man1/bashowl.1'
 
-    source = ''.join(open(f).read() for f in glob.glob(ROOT + '/src/*.*') + glob.glob(ROOT + '/rules/**/*', recursive=True) if re.search(r'\.(c|bash|sh)$', f))
+    source = ''.join(open(f).read() for f in glob.glob(ROOT + '/src/*.*') + glob.glob(ROOT + '/src/rules/*') if re.search(r'\.(c|bash|sh)$', f))
     words = set(re.findall(r'strcmp\(verb, "(\w+)"', source)) - INTERNAL
     settings = set(re.findall(r'\bBASHOWL_[A-Z_]+\b', source)) - INTERNAL
-    previews = set(bash(f'. {share}/engine.bash; echo $BASHOWL_COMMANDS').stdout.split())
+    previews = {os.path.basename(f)[:-5] for f in glob.glob(ROOT + '/src/rules/*.bash')}
     check('the source is read correctly', {'on', 'off', 'explain'} <= words and settings and {'rm', 'mv'} <= previews)
 
     shown = bash('bashowl help')

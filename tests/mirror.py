@@ -6,7 +6,7 @@ python3 tests/mirror.py KEYS SEED --beside "fzf, before" --image bashowl-test:13
 sudo python3 tests/mirror.py KEYS SEED FOLDER    inside an unpacked Debian system, with chroot
 """
 
-import sys, os, random
+import sys, os, random, signal, threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import live
@@ -71,6 +71,27 @@ ROWS = 40
 PAUSE = 1.2 if tool == 'ble.sh' else 0.3  # ble.sh needs about 0.6 seconds for a list, and takes an Enter that comes too soon for pasted text
 
 
+def press(shells, s, pause):
+    """Sends the same key to each shell and waits until they have handled it.
+
+    Ctrl-C while bash prints a long list can make plain bash show freed memory as the next page. So never press a key before it is ready."""
+    for t in shells:
+        t.send(s)
+    for t in shells:
+        t.pump(pause)
+        t.rest()
+
+
+if not tool:  # a bash that gets no time for half a second, as on a busy computer: does press() really wait for it?
+    t = live.T(C, deb, False, cols=74, rows=ROWS)
+    press([t], '\t\t', PAUSE)
+    os.kill(t.pid, signal.SIGSTOP)
+    threading.Timer(0.5, os.kill, (t.pid, signal.SIGCONT)).start()
+    press([t], ' ', 0.045)
+    if '--More--' not in t.text():
+        sys.exit('This test no longer waits until bash is ready for the next key:\n' + t.text())
+    t.close()
+
 bad = 0
 steps = 0
 shown = 0
@@ -100,10 +121,7 @@ while steps < N:
         else:
             w = R.choice(list(keys))
             s = keys[w]
-        for t in (a, b):
-            t.send(s)
-        for t in (a, b):
-            t.pump(PAUSE if '\t' in s else 0.045)  # Ctrl-C while bash still looks for names ends differently in any two shells
+        press((a, b), s, PAUSE if '\t' in s else 0.045)  # Ctrl-C while bash still looks for names ends differently in any two shells
         log.append(w)
         steps += 1
         same, rest, n = live.compare(a, b, ROWS)
@@ -130,11 +148,8 @@ while steps < N:
                 )
                 break
         if n > 28:
-            for t in (a, b):
-                t.send('\x03')
-                t.pump(0.1)
-                t.send('\x0c')
-                t.pump(0.1)
+            press((a, b), '\x03', 0.1)
+            press((a, b), '\x0c', 0.1)
     a.close()
     b.close()
     if bad > 5:

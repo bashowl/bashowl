@@ -6,7 +6,6 @@ One line for each choice, newest last.
 - A command that does several things has the kind of its most dangerous use: `date` is kind 1 because of `date -s`.
 - Editors, network clients and programs that keep running are kind 5: what they do is decided after Enter, so nobody can know in advance.
 - Commands that change only the current shell, such as `cd` and `alias`, are kind 4: nothing is lost when the terminal closes.
-- docs/coverage.md is written by hand until version 0.2, which makes it from one list.
 - The dim line for commands without a preview is a box in 0.2, because it needs that list.
 - `find -delete` is previewed by the same `find`, with `-delete` swapped for printing the name in the same place, so find itself decides what matches.
 - `find -delete` gets no preview when a match depends on what is already gone: `-quit`, `-links`, `-xtype` other than `l`, folders inside each other, or `-empty` on a folder that empties on the way.
@@ -90,3 +89,8 @@ One line for each choice, newest last.
 - The workflow for packages only attaches them to its run. Publishing them would need the right to change the project, and releases are made by a person.
 - A tag stops the build when the top of debian/changelog names another version or still says UNRELEASED, so that no package has the wrong number.
 - Each package is also installed in a plain image, because the one for its tests already has things the package might forget to ask for.
+- All commands are in src/commands.txt, one line for each in the order of the alphabet, so that two changes rarely meet, and bash can read it without help.
+- The tables in docs/coverage.md and the numbers in the README stand between two marks, and `make lists` writes what is between them. The text around them stays written by hand.
+- The kind stands in the rule and in the list, because both are read alone. `make check` fails when they differ, or when a rule and the list disagree on whether there is a preview.
+- A command that changes nothing (kind 4) always counts as "yes", because showing nothing is the right answer.
+- `sudo cd`, `env cd` and `nohup cd` count as an error, because cd is built into bash. Where a system has a program named cd, as Fedora does, it ends well but changes nothing.

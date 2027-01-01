@@ -42,6 +42,14 @@ with `make deb`, which needs `debhelper`. `bashowl off` turns it off in one term
 | `git reset --hard`, `git checkout --`, `git restore`, `git branch -D` | the edits or commits that would be lost |
 | `kill`, `pkill`, `killall` | which programs would stop |
 
+<!-- made by make lists: numbers -->
+
+Our list has 838 commands: all that a standard Debian 13 installs, and 38 more. 368 of them change nothing,
+so showing nothing is right. Of the other 470, none are complete, 19 are previewed but not with every option, and 451 show
+nothing yet. [docs/coverage.md](docs/coverage.md) has them all.
+
+<!-- end -->
+
 It works next to bash-completion, fzf, starship and bash-preexec, loaded before or after them. That is tested on all the systems above.
 
 It understands your variables, aliases, wildcards and `cd somewhere && ...`. It also tells you when you may not change a file, and

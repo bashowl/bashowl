@@ -2,22 +2,24 @@
 
 Every command a standard Debian 13 installs, what kind of command it is, and whether bashowl supports it today, in version 0.0.
 
+<!-- made by make lists: numbers -->
+
 | Kind | What it means | yes | partly | no |
 |---|---|---|---|---|
 | 1 | Changes things, and reading shows what | 0 | 9 | 243 |
 | 2 | Can be asked to simulate | 0 | 0 | 5 |
 | 3 | Can be looked up | 0 | 3 | 49 |
 | 4 | Only reads, or changes only this shell | 368 | 0 | 0 |
-| 5 | Runs other code, or does what you decide inside it | 0 | 3 | 120 |
-| | **All 800** | **368** | **15** | **417** |
+| 5 | Runs other code, or does what you decide inside it | 0 | 4 | 119 |
+| | **All 800** | **368** | **16** | **416** |
 
-- **yes**: bashowl gives the right answer. Today that is true only for commands that change nothing, because showing nothing is right for them.
+<!-- end -->
+
+- **yes**: bashowl gives the right answer. For commands that change nothing (kind 4), that is showing nothing.
 - **partly**: there is a preview, but not for every option in the manual page. Most of the missing options are declined with a reason.
   The wrong previews we know of are listed below.
 - **no**: bashowl shows nothing at all. That is misleading, because silence should mean "this changes nothing". Fixing it is a box in
   [PLAN.md](../PLAN.md), version 0.2.
-
-So no command that changes something is fully supported yet.
 
 ## Known wrong previews
 
@@ -38,6 +40,8 @@ When a file has two names (a hard link), writing to one changes both. The previe
 
 ## How this list was made
 
+- The list is [src/commands.txt](../src/commands.txt), and the tables on this page are made from it. To change one, change its line there and
+  run `make lists`.
 - "Standard" means the packages with priority required, important or standard in Debian 13.8 (amd64), and everything they depend on
   or recommend. The package list was checked against Debian's signature. A star marks a package that comes only as a recommendation.
 - The commands are the files those packages put into `bin` and `sbin`, the other names Debian gives them, such as `vi`, and the 53 commands
@@ -51,6 +55,8 @@ When a file has two names (a hard link), writing to one changes both. The previe
 - A command that does several things has the kind of its most dangerous use, and the note says when it is harmless.
 
 ## In a standard Debian 13
+
+<!-- made by make lists: standard -->
 
 | Command | Package | Kind | Today | Note |
 |---|---|---|---|---|
@@ -98,7 +104,7 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `break` | bash (built in) | 4 | yes |  |
 | `bridge` | iproute2 | 3 | no |  |
 | `bsd-mailx` | bsd-mailx * | 5 | no |  |
-| `builtin` | bash (built in) | 5 | no |  |
+| `builtin` | bash (built in) | 5 | partly | only looks at the command behind it |
 | `bunzip2` | bzip2 | 1 | no |  |
 | `busctl` | systemd | 5 | no |  |
 | `bzcat` | bzip2 | 4 | yes |  |
@@ -855,9 +861,13 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `znew` | gzip | 1 | no |  |
 | `zramctl` | util-linux | 1 | no | only with a size, -f or -r |
 
+<!-- end -->
+
 ## Not installed by default, but named in the roadmap or part of a family it names
 
-38 commands: 3 partly, 35 no.
+<!-- made by make lists: more -->
+
+38 commands: 0 yes, 3 partly, 35 no.
 
 | Command | Package | Kind | Today | Note |
 |---|---|---|---|---|
@@ -899,3 +909,5 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `visudo` | sudo | 5 | no |  |
 | `zip` | zip | 1 | no |  |
 | `zstd` | zstd | 1 | no |  |
+
+<!-- end -->

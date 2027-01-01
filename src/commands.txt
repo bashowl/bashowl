@@ -1,0 +1,847 @@
+# Every command we know, one on each line: its name, kind, whether bashowl supports it today, its package, and a note if there is one.
+# The kinds are in CONTRIBUTING.md. "yes", "partly" and "no" are explained in docs/coverage.md.
+# A star after the package: it comes only as a recommendation. "built-in": it is a part of bash and has no file.
+# The names are in the order of the alphabet, and capitals don't matter.
+# After a change, run "make lists". It writes the tables in docs/coverage.md and the numbers in README.md.
+
+# In a standard Debian 13
+.                    5 no     built-in             makes later parts of the line "no preview"
+:                    4 yes    built-in
+[                    4 yes    coreutils
+accessdb             1 no     man-db
+add-shell            1 no     debianutils
+addgroup             1 no     adduser
+adduser              1 no     adduser
+agetty               5 no     util-linux
+alias                4 yes    built-in             changes only this shell
+apropos              4 yes    man-db
+apt                  2 no     apt                  -s only simulates, as in apt-get
+apt-cache            4 yes    apt
+apt-cdrom            1 no     apt
+apt-config           4 yes    apt
+apt-extracttemplates 1 no     apt-utils
+apt-ftparchive       1 no     apt-utils
+apt-get              2 no     apt                  -s only simulates, needs no root, about 20 ms
+apt-listchanges      4 yes    apt-listchanges
+apt-mark             1 no     apt
+apt-sortpkgs         1 no     apt-utils
+arch                 4 yes    coreutils
+arpd                 5 no     iproute2
+awk                  5 no     mawk                 print > file writes; system() runs code
+b2sum                4 yes    coreutils
+badblocks            1 no     e2fsprogs            only -w and -n write
+base32               4 yes    coreutils
+base64               4 yes    coreutils
+basename             4 yes    coreutils
+basenc               4 yes    coreutils
+bash                 5 no     bash                 bash -c can be read
+bashbug              4 yes    bash
+bg                   4 yes    built-in
+bind                 4 yes    built-in             changes only this shell
+biosdecode           4 yes    dmidecode
+bits                 4 yes    util-linux-extra
+blkdeactivate        3 no     dmsetup*
+blkdiscard           1 no     util-linux
+blkid                4 yes    util-linux
+blkpr                1 no     util-linux-extra
+blkzone              1 no     util-linux
+blockdev             1 no     util-linux           only the --set, --flushbufs and --rereadpt options
+break                4 yes    built-in
+bridge               3 no     iproute2
+bsd-mailx            5 no     bsd-mailx*
+builtin              5 partly built-in             only looks at the command behind it
+bunzip2              1 no     bzip2
+busctl               5 no     systemd
+bzcat                4 yes    bzip2
+bzcmp                4 yes    bzip2
+bzdiff               4 yes    bzip2
+bzegrep              4 yes    bzip2
+bzexe                1 no     bzip2
+bzfgrep              4 yes    bzip2
+bzgrep               4 yes    bzip2
+bzip2                1 no     bzip2
+bzip2recover         1 no     bzip2
+bzless               4 yes    bzip2
+bzmore               4 yes    bzip2
+c_rehash             1 no     openssl
+caller               4 yes    built-in
+capsh                5 no     libcap2-bin
+captoinfo            4 yes    ncurses-bin
+cat                  4 yes    coreutils
+catman               1 no     man-db
+cd                   4 yes    built-in             followed, so a later part of the line is judged in the right folder
+cfdisk               1 no     fdisk                asks for each step
+chage                1 no     passwd
+chardet              4 yes    python3-chardet
+chardetect           4 yes    python3-chardet
+chattr               1 no     e2fsprogs
+chcon                1 no     coreutils
+chcpu                1 no     util-linux
+chfn                 1 no     passwd
+chgpasswd            1 no     passwd
+chgrp                1 no     coreutils
+chmem                1 no     util-linux
+chmod                1 partly coreutils            --reference, -h, -H, -L and -P are declined
+choom                3 no     util-linux           or runs a command with these settings
+chown                1 no     coreutils
+chpasswd             1 no     passwd
+chroot               5 no     coreutils
+chrt                 3 no     util-linux           or runs a command with these settings
+chsh                 1 no     passwd
+cksum                4 yes    coreutils
+clear                4 yes    ncurses-bin
+clear_console        4 yes    bash
+cmp                  4 yes    diffutils
+col                  4 yes    bsdextrautils
+colcrt               4 yes    bsdextrautils
+colrm                4 yes    bsdextrautils
+column               4 yes    bsdextrautils
+comm                 4 yes    coreutils
+command              5 partly built-in             only looks at the command behind it
+compgen              4 yes    built-in
+complete             4 yes    built-in             changes only this shell
+compopt              4 yes    built-in             changes only this shell
+continue             4 yes    built-in
+corelist             4 yes    perl
+coresched            5 no     util-linux-extra
+cp                   1 partly coreutils            -b, -H, -l, -L, -P, -s, -t, -u, -T and --parents are declined
+cpan                 5 no     perl
+cpan5.40-x86_64-linux-gnu 5 no     libperl5.40
+cpio                 1 no     cpio
+cron                 5 no     cron
+crontab              1 no     cron                 -r deletes all your timed jobs without asking; -l only reads
+csplit               1 no     coreutils
+ctrlaltdel           1 no     util-linux-extra
+ctstat               4 yes    iproute2
+cut                  4 yes    coreutils
+dash                 5 no     dash
+date                 1 no     coreutils            only -s changes something
+dbus-cleanup-sockets 1 no     dbus-bin
+dbus-daemon          5 no     dbus-daemon
+dbus-monitor         4 yes    dbus-bin
+dbus-run-session     5 no     dbus-daemon
+dbus-send            5 no     dbus-bin
+dbus-update-activation-environment 1 no     dbus-bin
+dbus-uuidgen         1 no     dbus-bin
+dcb                  3 no     iproute2
+dd                   1 partly coreutils            writing into part of a file is declined
+deb-systemd-helper   1 no     init-system-helpers
+deb-systemd-invoke   3 no     init-system-helpers
+debconf              5 no     debconf
+debconf-apt-progress 5 no     debconf
+debconf-communicate  1 no     debconf
+debconf-copydb       1 no     debconf
+debconf-escape       4 yes    debconf
+debconf-set-selections 1 no     debconf
+debconf-show         4 yes    debconf
+debianbts            4 yes    python3-debianbts
+debugfs              1 no     e2fsprogs            only with -w
+declare              4 yes    built-in
+delgroup             1 no     adduser
+deluser              1 no     adduser
+delv                 4 yes    bind9-dnsutils
+depmod               1 no     kmod
+devlink              3 no     iproute2
+df                   4 yes    coreutils
+dh_bash-completion   1 no     bash-completion
+dhcpcd               5 no     dhcpcd-base
+diff                 4 yes    diffutils
+diff3                4 yes    diffutils
+dig                  4 yes    bind9-dnsutils
+dir                  4 yes    coreutils
+dircolors            4 yes    coreutils
+dirname              4 yes    coreutils
+dirs                 4 yes    built-in
+disown               4 yes    built-in             changes only this shell
+dmesg                1 no     util-linux           only -c, -C and the console options
+dmidecode            4 yes    dmidecode
+dmsetup              3 no     dmsetup*
+dmstats              4 yes    dmsetup*
+dnsdomainname        4 yes    hostname
+dnstap-read          4 yes    bind9-dnsutils
+domainname           1 no     hostname             only with a new name
+dotlockfile          1 no     liblockfile-bin
+dpkg                 2 no     dpkg                 --dry-run (also --no-act) only simulates
+dpkg-deb             1 no     dpkg                 -x and -e unpack; -b makes a package
+dpkg-divert          1 no     dpkg
+dpkg-maintscript-helper 1 no     dpkg
+dpkg-preconfigure    5 no     debconf
+dpkg-query           4 yes    dpkg
+dpkg-realpath        4 yes    dpkg
+dpkg-reconfigure     5 no     debconf
+dpkg-split           1 no     dpkg
+dpkg-statoverride    1 no     dpkg
+dpkg-trigger         1 no     dpkg
+du                   4 yes    coreutils
+dumpe2fs             4 yes    e2fsprogs
+e2freefrag           4 yes    e2fsprogs
+e2fsck               1 no     e2fsprogs            -n only reads
+e2image              1 no     e2fsprogs
+e2label              1 no     e2fsprogs
+e2mmpstatus          4 yes    e2fsprogs
+e2scrub              1 no     e2fsprogs
+e2scrub_all          1 no     e2fsprogs
+e2undo               1 no     e2fsprogs
+e4crypt              1 no     e2fsprogs
+e4defrag             1 no     e2fsprogs
+echo                 4 yes    coreutils
+editor               5 no     nano                 an editor: what changes is decided inside it
+egrep                4 yes    grep
+enable               4 yes    built-in             changes only this shell
+enc2xs               1 no     perl
+encguess             4 yes    perl
+enosys               5 no     util-linux-extra
+env                  5 partly coreutils            options are declined
+envsubst             4 yes    gettext-base
+eqn                  4 yes    groff-base
+eval                 5 no     built-in             makes later parts of the line "no preview"
+ex                   5 no     vim-tiny             an editor: what changes is decided inside it
+exec                 5 no     built-in             a line that starts with it shows nothing
+exicyclog            1 no     exim4-base*
+exigrep              4 yes    exim4-base*
+exim                 5 no     exim4-daemon-light*
+exim4                5 no     exim4-daemon-light*
+exim_checkaccess     4 yes    exim4-base*
+exim_convert4r4      1 no     exim4-base*
+exim_dbmbuild        1 no     exim4-base*
+exim_dumpdb          4 yes    exim4-base*
+exim_fixdb           1 no     exim4-base*
+exim_id_update       1 no     exim4-base*
+exim_lock            5 no     exim4-base*
+exim_msgdate         4 yes    exim4-base*
+exim_tidydb          1 no     exim4-base*
+eximstats            4 yes    exim4-base*
+exinext              4 yes    exim4-base*
+exipick              4 yes    exim4-base*
+exiqgrep             4 yes    exim4-base*
+exiqsumm             4 yes    exim4-base*
+exit                 4 yes    built-in
+exiwhat              4 yes    exim4-base*
+expand               4 yes    coreutils
+expiry               1 no     passwd
+export               4 yes    built-in             changes only this shell
+expr                 4 yes    coreutils
+factor               4 yes    coreutils
+fadvise              1 no     util-linux-extra
+faillock             1 no     libpam-modules-bin   only --reset changes something
+fallocate            1 no     util-linux
+false                4 yes    coreutils
+fc                   5 no     built-in             runs an earlier command again
+fdisk                1 no     fdisk                asks for each step; -l only reads
+fg                   4 yes    built-in
+fgrep                4 yes    grep
+file                 4 yes    file
+filefrag             4 yes    e2fsprogs
+fincore              4 yes    util-linux-extra
+find                 1 partly findutils            only -delete; -exec, -fprint, -quit, -links, -L and a few mixes with -empty or -xtype are declined
+findfs               4 yes    util-linux
+findmnt              4 yes    util-linux
+flock                5 no     util-linux
+fmt                  4 yes    coreutils
+fold                 4 yes    coreutils
+free                 4 yes    procps
+fsck                 1 no     util-linux           -N only shows what would run
+fsck.cramfs          1 no     util-linux-extra
+fsck.ext2            1 no     e2fsprogs            -n only reads
+fsck.ext3            1 no     e2fsprogs            -n only reads
+fsck.ext4            1 no     e2fsprogs            -n only reads
+fsck.minix           1 no     util-linux-extra
+fsfreeze             1 no     util-linux
+fstab-decode         5 no     sysvinit-utils
+fstrim               1 no     util-linux
+fuser                3 no     psmisc*              only -k stops programs
+genl                 4 yes    iproute2
+geqn                 4 yes    groff-base
+getcap               4 yes    libcap2-bin
+getconf              4 yes    libc-bin
+getent               4 yes    libc-bin
+getopt               4 yes    util-linux
+getopts              4 yes    built-in
+getpcaps             4 yes    libcap2-bin
+gettext              4 yes    gettext-base
+gettext.sh           4 yes    gettext-base
+getty                5 no     util-linux
+gpasswd              1 no     passwd
+gpic                 4 yes    groff-base
+grep                 4 yes    grep
+groff                5 no     groff-base
+grog                 4 yes    groff-base
+grops                4 yes    groff-base
+grotty               4 yes    groff-base
+groupadd             1 no     passwd
+groupdel             1 no     passwd
+groupmod             1 no     passwd
+groups               4 yes    coreutils
+grpck                1 no     passwd               -r only reads
+grpconv              1 no     passwd
+grpunconv            1 no     passwd
+gtbl                 4 yes    groff-base
+gunzip               1 no     gzip
+gzexe                1 no     gzip
+gzip                 1 no     gzip                 -c writes nothing
+h2ph                 1 no     perl
+h2xs                 1 no     perl
+halt                 3 no     systemd-sysv         the whole machine
+hardlink             1 no     util-linux
+hash                 4 yes    built-in             changes only this shell
+hd                   4 yes    bsdextrautils
+head                 4 yes    coreutils
+help                 4 yes    built-in
+helpztags            1 no     vim-common
+hexdump              4 yes    bsdextrautils
+history              1 no     built-in             -c forgets the list, -w writes it to a file
+host                 4 yes    bind9-host
+hostid               4 yes    coreutils
+hostname             1 no     hostname             only with a new name
+hostnamectl          1 no     systemd              only the set commands
+hwclock              1 no     util-linux-extra     --show only reads
+i386                 5 no     util-linux
+iconv                4 yes    libc-bin
+iconvconfig          1 no     libc-bin
+id                   4 yes    coreutils
+ifdown               3 no     ifupdown
+ifquery              4 yes    ifupdown
+ifup                 3 no     ifupdown
+inetutils-telnet     5 no     inetutils-telnet
+infocmp              4 yes    ncurses-bin
+infotocap            4 yes    ncurses-bin
+init                 3 no     systemd-sysv         the whole machine
+insmod               3 no     kmod
+install              1 no     coreutils
+installkernel        1 no     debianutils
+instmodsh            1 no     perl
+invoke-rc.d          3 no     init-system-helpers
+ionice               3 no     util-linux           or runs a command with these settings
+ip                   3 no     iproute2             show commands only read
+ipcmk                1 no     util-linux
+ipcrm                3 no     util-linux
+ipcs                 4 yes    util-linux
+ischroot             4 yes    debianutils
+isosize              4 yes    util-linux
+jobs                 4 yes    built-in
+join                 4 yes    coreutils
+journalctl           1 no     systemd              only --vacuum, --rotate, --flush and such
+json_pp              4 yes    perl
+kernel-install       1 no     systemd
+kill                 3 partly procps               the shell's own kill
+killall              3 partly psmisc*              only one name
+killall5             3 no     sysvinit-utils
+kmod                 3 no     kmod
+last                 4 yes    wtmpdb
+ld.so                5 no     libc-bin
+ldattach             1 no     util-linux
+ldconfig             1 no     libc-bin
+ldd                  4 yes    libc-bin
+less                 4 yes    less
+lessecho             4 yes    less
+lessfile             4 yes    less
+lesskey              1 no     less
+lesspipe             4 yes    less
+let                  4 yes    built-in
+lexgrog              4 yes    man-db
+lft                  4 yes    traceroute
+lft.db               4 yes    traceroute
+libnetcfg            4 yes    perl
+link                 1 no     coreutils
+linux32              5 no     util-linux
+linux64              5 no     util-linux
+ln                   1 no     coreutils
+lnstat               4 yes    iproute2
+local                4 yes    built-in
+locale               4 yes    libc-bin
+locale-gen           1 no     locales
+localectl            1 no     systemd              only the set commands
+localedef            1 no     libc-bin
+logger               1 no     bsdutils
+login                5 no     login
+loginctl             3 no     systemd              status and list commands only read
+logname              4 yes    coreutils
+logout               4 yes    built-in             changes only this shell
+logrotate            2 no     logrotate            -d only simulates
+logsave              5 no     logsave
+look                 4 yes    bsdextrautils
+losetup              3 no     mount
+ls                   4 yes    coreutils
+lsattr               4 yes    e2fsprogs
+lsb_release          4 yes    lsb-release*
+lsblk                4 yes    util-linux
+lscpu                4 yes    util-linux
+lsfd                 4 yes    util-linux-extra
+lsipc                4 yes    util-linux
+lsirq                4 yes    util-linux-extra
+lslocks              4 yes    util-linux
+lslogins             4 yes    util-linux
+lsmem                4 yes    util-linux
+lsmod                4 yes    kmod
+lsns                 4 yes    util-linux
+lsof                 4 yes    lsof
+lspci                4 yes    pciutils
+lzcat                4 yes    xz-utils
+lzcmp                4 yes    xz-utils
+lzdiff               4 yes    xz-utils
+lzegrep              4 yes    xz-utils
+lzfgrep              4 yes    xz-utils
+lzgrep               4 yes    xz-utils
+lzless               4 yes    xz-utils
+lzma                 1 no     xz-utils
+lzmainfo             4 yes    xz-utils
+lzmore               4 yes    xz-utils
+Mail                 5 no     bsd-mailx*
+mail                 5 no     bsd-mailx*
+mailq                4 yes    exim4-daemon-light*
+mailtest             5 no     exim4-base*
+mailx                5 no     bsd-mailx*
+man                  4 yes    man-db
+man-recode           1 no     man-db
+mandb                1 no     man-db
+manpath              4 yes    man-db
+mapfile              4 yes    built-in
+mawk                 5 no     mawk                 print > file writes; system() runs code
+mcookie              4 yes    util-linux
+md5sum               4 yes    coreutils
+mdig                 4 yes    bind9-dnsutils
+mkdir                1 no     coreutils
+mke2fs               1 no     e2fsprogs            -n only simulates
+mkfifo               1 no     coreutils
+mkfs                 1 no     util-linux
+mkfs.bfs             1 no     util-linux-extra
+mkfs.cramfs          1 no     util-linux-extra
+mkfs.ext2            1 no     e2fsprogs            -n only simulates
+mkfs.ext3            1 no     e2fsprogs            -n only simulates
+mkfs.ext4            1 no     e2fsprogs            -n only simulates
+mkfs.minix           1 no     util-linux-extra
+mkhomedir_helper     1 no     libpam-modules-bin
+mklost+found         1 no     e2fsprogs
+mknod                1 no     coreutils
+mkswap               1 no     util-linux
+mktemp               1 no     coreutils
+modinfo              4 yes    kmod
+modprobe             3 no     kmod                 -n only simulates
+more                 4 yes    util-linux
+mount                3 no     mount                without names it only lists
+mountpoint           4 yes    util-linux
+mt                   1 no     cpio
+mt-gnu               1 no     cpio
+mv                   1 partly coreutils            -b, -t, -u and -T are declined
+namei                4 yes    util-linux
+nano                 5 no     nano                 an editor: what changes is decided inside it
+nawk                 5 no     mawk                 print > file writes; system() runs code
+nc                   5 no     netcat-traditional
+nc.traditional       5 no     netcat-traditional
+neqn                 4 yes    groff-base
+netcat               5 no     netcat-traditional
+networkctl           3 no     systemd              status and list commands only read
+newaliases           1 no     exim4-daemon-light*
+newgrp               5 no     login
+newusers             1 no     passwd
+nft                  2 no     nftables             -c only checks, but it may need root
+ngettext             4 yes    gettext-base
+nice                 5 no     coreutils
+nisdomainname        1 no     hostname             only with a new name
+nl                   4 yes    coreutils
+nohup                5 partly coreutils            only looks at the command behind it
+nologin              4 yes    login
+normalizer           1 no     python3-charset-normalizer
+nproc                4 yes    coreutils
+nroff                4 yes    groff-base
+nsenter              5 no     util-linux
+nslookup             4 yes    bind9-dnsutils
+nstat                4 yes    iproute2
+nsupdate             1 no     bind9-dnsutils
+numfmt               4 yes    coreutils
+od                   4 yes    coreutils
+openssl              1 no     openssl              -out writes a file
+ownership            4 yes    dmidecode
+pager                4 yes    util-linux
+pam-auth-update      1 no     libpam-runtime
+pam_getenv           4 yes    libpam-runtime
+pam_namespace_helper 5 no     libpam-modules-bin
+pam_timestamp_check  4 yes    libpam-modules-bin
+partx                1 no     util-linux           only -a, -d and -u
+passwd               1 no     passwd
+paste                4 yes    coreutils
+pathchk              4 yes    coreutils
+pdb3                 5 no     python3
+pdb3.13              5 no     python3.13
+peekfd               4 yes    psmisc*
+perl                 5 no     perl-base            -i changes files; the code can be anything
+perl5.40-x86_64-linux-gnu 5 no     libperl5.40
+perl5.40.1           5 no     perl-base
+perlbug              5 no     perl
+perldoc              4 yes    perl
+perlivp              5 no     perl
+perlthanks           5 no     perl
+pgrep                4 yes    procps
+pic                  4 yes    groff-base
+pico                 5 no     nano                 an editor: what changes is decided inside it
+piconv               1 no     perl
+pidof                4 yes    sysvinit-utils
+pidwait              4 yes    procps
+ping                 4 yes    iputils-ping
+ping4                4 yes    iputils-ping
+ping6                4 yes    iputils-ping
+pinky                4 yes    coreutils
+pipesz               1 no     util-linux-extra
+pivot_root           1 no     util-linux
+pkill                3 partly procps               only by name, -f and -x
+pl2pm                1 no     perl
+pldd                 4 yes    libc-bin
+pmap                 4 yes    procps
+pod2html             1 no     perl
+pod2man              1 no     perl
+pod2text             4 yes    perl
+pod2usage            4 yes    perl
+podchecker           4 yes    perl
+popd                 4 yes    built-in             changes only this shell
+poweroff             3 no     systemd-sysv         the whole machine
+pr                   4 yes    coreutils
+preconv              4 yes    groff-base
+printenv             4 yes    coreutils
+printf               4 yes    coreutils
+prlimit              3 no     util-linux           or runs a command with these settings
+prove                5 no     perl
+prtstat              4 yes    psmisc*
+ps                   4 yes    procps
+pslog                4 yes    psmisc*
+pstree               4 yes    psmisc*
+pstree.x11           4 yes    psmisc*
+ptar                 1 no     perl
+ptardiff             4 yes    perl
+ptargrep             4 yes    perl
+ptx                  4 yes    coreutils
+pushd                4 yes    built-in             changes only this shell
+pwck                 1 no     passwd               -r only reads
+pwconv               1 no     passwd
+pwd                  4 yes    coreutils
+pwdx                 4 yes    procps
+pwhistory_helper     4 yes    libpam-modules-bin
+pwunconv             1 no     passwd
+py3clean             1 no     python3-minimal
+py3compile           1 no     python3-minimal
+py3versions          4 yes    python3-minimal
+pydoc3               4 yes    python3
+pydoc3.13            4 yes    python3.13
+pygettext3           1 no     python3
+pygettext3.13        1 no     python3.13
+python3              5 no     python3-minimal
+python3.13           5 no     python3.13-minimal
+querybts             4 yes    reportbug
+rbash                5 no     bash
+rdma                 3 no     iproute2
+read                 4 yes    built-in
+readarray            4 yes    built-in
+readlink             4 yes    coreutils
+readonly             4 yes    built-in
+readprofile          1 no     util-linux
+realpath             4 yes    coreutils
+reboot               3 no     systemd-sysv         the whole machine
+remove-shell         1 no     debianutils
+rename.ul            1 no     util-linux
+renice               3 no     bsdutils
+reportbug            5 no     reportbug
+reset                1 no     ncurses-bin
+resize2fs            1 no     e2fsprogs
+resizepart           1 no     util-linux-extra
+return               4 yes    built-in
+rev                  4 yes    util-linux
+rgrep                4 yes    grep
+rm                   1 partly coreutils            -r on a folder you may not read is declined, and so are shortened long options
+rmail                5 no     exim4-daemon-light*
+rmdir                1 no     coreutils
+rmmod                3 no     kmod
+rmt                  5 no     tar
+rmt-tar              5 no     tar
+rnano                5 no     nano                 an editor: what changes is decided inside it
+routel               4 yes    iproute2
+rsmtp                5 no     exim4-daemon-light*
+rtacct               4 yes    iproute2
+rtcwake              1 no     util-linux
+rtmon                4 yes    iproute2
+rtstat               4 yes    iproute2
+run-parts            5 no     debianutils
+run0                 5 no     systemd              a wrapper
+runcon               5 no     coreutils
+runlevel             4 yes    systemd-sysv
+runq                 5 no     exim4-daemon-light*
+runuser              5 no     util-linux
+rview                5 no     vim-tiny             an editor opened for reading
+savelog              1 no     debianutils
+scp                  1 no     openssh-client       can replace files on both sides
+script               5 no     bsdutils
+scriptlive           5 no     bsdutils
+scriptreplay         5 no     bsdutils
+sdiff                1 no     diffutils            only -o writes a file
+sed                  1 partly sed                  only -i; -f, -l, --posix, --debug, --follow-symlinks, and a script with q for several files are declined
+select-editor        1 no     sensible-utils
+sendmail             5 no     exim4-daemon-light*
+sensible-browser     5 no     sensible-utils
+sensible-editor      5 no     sensible-utils
+sensible-pager       4 yes    sensible-utils
+sensible-terminal    5 no     sensible-utils
+seq                  4 yes    coreutils
+service              3 no     init-system-helpers
+set                  4 yes    built-in             changes only this shell
+setarch              5 no     util-linux
+setcap               1 no     libcap2-bin
+setpci               1 no     pciutils
+setpriv              5 no     util-linux
+setsid               5 no     util-linux
+setterm              1 no     util-linux
+sfdisk               1 no     fdisk                -l and -d only read; --no-act only simulates
+sftp                 1 no     openssh-client       asks for each step; -b reads a list
+sg                   5 no     login
+sh                   5 no     dash                 sh -c can be read
+sha1sum              4 yes    coreutils
+sha224sum            4 yes    coreutils
+sha256sum            4 yes    coreutils
+sha384sum            4 yes    coreutils
+sha512sum            4 yes    coreutils
+shadowconfig         1 no     passwd
+shasum               4 yes    perl
+shift                4 yes    built-in
+shopt                4 yes    built-in             changes only this shell
+shred                1 no     coreutils
+shuf                 1 no     coreutils            only -o writes a file
+shutdown             3 no     systemd-sysv         the whole machine
+skill                3 no     procps
+slabtop              4 yes    procps
+sleep                4 yes    coreutils
+snice                3 no     procps
+soelim               4 yes    groff-base
+sort                 1 no     coreutils            only -o writes a file
+source               5 no     built-in             makes later parts of the line "no preview"
+splain               4 yes    perl
+split                1 no     coreutils
+sqv                  4 yes    sqv
+ss                   4 yes    iproute2
+ssh                  5 no     openssh-client       the command behind it runs on another computer
+ssh-add              1 no     openssh-client
+ssh-agent            5 no     openssh-client
+ssh-argv0            5 no     openssh-client
+ssh-copy-id          1 no     openssh-client
+ssh-keygen           1 no     openssh-client       can replace a key
+ssh-keyscan          4 yes    openssh-client
+start-stop-daemon    5 no     dpkg
+stat                 4 yes    coreutils
+stdbuf               5 no     coreutils
+streamzip            4 yes    perl
+stty                 1 no     coreutils
+su                   5 no     util-linux           a wrapper: su -c
+sulogin              5 no     util-linux
+sum                  4 yes    coreutils
+suspend              4 yes    built-in
+swaplabel            1 no     util-linux
+swapoff              3 no     mount
+swapon               3 no     mount                --show only lists
+switch_root          5 no     util-linux
+sync                 4 yes    coreutils
+sysctl               1 no     procps               only -w, -p and name=value
+syslog2eximlog       1 no     exim4-base*
+systemctl            3 no     systemd              status, show and list commands only read
+systemd-ac-power     4 yes    systemd
+systemd-analyze      4 yes    systemd
+systemd-ask-password 4 yes    systemd
+systemd-cat          5 no     systemd
+systemd-cgls         4 yes    systemd
+systemd-cgtop        4 yes    systemd
+systemd-confext      1 no     systemd
+systemd-creds        1 no     systemd
+systemd-cryptenroll  1 no     systemd-cryptsetup*
+systemd-cryptsetup   3 no     systemd-cryptsetup*
+systemd-delta        4 yes    systemd
+systemd-detect-virt  4 yes    systemd
+systemd-escape       4 yes    systemd
+systemd-firstboot    1 no     systemd
+systemd-hwdb         1 no     udev
+systemd-id128        4 yes    systemd
+systemd-inhibit      5 no     systemd
+systemd-machine-id-setup 1 no     systemd
+systemd-mount        3 no     systemd
+systemd-notify       1 no     systemd
+systemd-path         4 yes    systemd
+systemd-run          5 no     systemd
+systemd-socket-activate 5 no     systemd
+systemd-stdio-bridge 5 no     systemd
+systemd-sysext       1 no     systemd
+systemd-sysusers     1 no     systemd
+systemd-tmpfiles     1 no     systemd
+systemd-tty-ask-password-agent 5 no     systemd
+systemd-umount       3 no     systemd
+systemd-vpick        4 yes    systemd
+tabs                 1 no     ncurses-bin
+tac                  4 yes    coreutils
+tail                 4 yes    coreutils
+tar                  1 partly tar                  only unpacking; making an archive over an old one shows nothing
+tarcat               4 yes    tar
+taskset              3 no     util-linux           or runs a command with these settings
+tbl                  4 yes    groff-base
+tc                   3 no     iproute2
+tcptraceroute        4 yes    traceroute
+tcptraceroute.db     4 yes    traceroute
+tee                  1 partly coreutils
+telinit              3 no     systemd-sysv         the whole machine
+telnet               5 no     inetutils-telnet
+tempfile             1 no     debianutils
+test                 4 yes    coreutils
+tic                  1 no     ncurses-bin
+timedatectl          1 no     systemd              only the set commands
+timeout              5 no     coreutils
+times                4 yes    built-in
+tipc                 3 no     iproute2
+tload                4 yes    procps
+toe                  4 yes    ncurses-bin
+top                  4 yes    procps
+touch                1 no     coreutils
+tput                 4 yes    ncurses-bin
+tr                   4 yes    coreutils
+traceproto           4 yes    traceroute
+traceproto.db        4 yes    traceroute
+traceroute           4 yes    traceroute
+traceroute-nanog     4 yes    traceroute
+traceroute.db        4 yes    traceroute
+traceroute6          4 yes    traceroute
+traceroute6.db       4 yes    traceroute
+trap                 4 yes    built-in             changes only this shell
+troff                4 yes    groff-base
+true                 4 yes    coreutils
+truncate             1 no     coreutils
+tset                 1 no     ncurses-bin
+tsort                4 yes    coreutils
+tty                  4 yes    coreutils
+tune2fs              1 no     e2fsprogs            -l only reads
+type                 4 yes    built-in
+typeset              4 yes    built-in
+tzselect             4 yes    libc-bin
+ucf                  1 no     ucf
+ucfq                 4 yes    ucf
+ucfr                 1 no     ucf
+uclampset            3 no     util-linux           or runs a command with these settings
+udevadm              3 no     udev                 info and monitor only read
+ul                   4 yes    bsdextrautils
+ulimit               4 yes    built-in             changes only this shell
+umask                4 yes    built-in             changes only this shell
+umount               3 no     mount
+unalias              4 yes    built-in             changes only this shell
+uname                4 yes    coreutils
+uncompress           1 no     gzip
+unexpand             4 yes    coreutils
+uniq                 1 no     coreutils            a second name is the output file
+unix_chkpwd          4 yes    libpam-modules-bin
+unix_update          1 no     libpam-modules-bin
+unlink               1 no     coreutils
+unlzma               1 no     xz-utils
+unset                4 yes    built-in             changes only this shell
+unshare              5 no     util-linux
+unxz                 1 no     xz-utils
+update-alternatives  1 no     dpkg
+update-ca-certificates 1 no     ca-certificates
+update-exim4.conf    1 no     exim4-config*
+update-exim4.conf.template 1 no     exim4-config*
+update-locale        1 no     locales
+update-passwd        1 no     base-passwd
+update-pciids        1 no     pciutils
+update-rc.d          1 no     init-system-helpers
+update-shells        1 no     debianutils
+uptime               4 yes    procps
+useradd              1 no     passwd
+userdel              1 no     passwd
+usermod              1 no     passwd
+users                4 yes    coreutils
+validlocale          4 yes    locales
+varlinkctl           5 no     systemd
+vdir                 4 yes    coreutils
+vdpa                 3 no     iproute2
+vi                   5 no     vim-tiny             an editor: what changes is decided inside it
+view                 5 no     vim-tiny             an editor opened for reading; it can still write
+vigr                 1 no     passwd
+vim.tiny             5 no     vim-tiny             an editor: what changes is decided inside it
+vipw                 1 no     passwd
+vmstat               4 yes    procps
+vpddecode            4 yes    dmidecode
+w                    4 yes    procps
+wait                 4 yes    built-in
+waitpid              4 yes    util-linux-extra
+wall                 4 yes    bsdutils
+watch                5 no     procps
+wc                   4 yes    coreutils
+wdctl                4 yes    util-linux
+wget                 5 no     wget                 writes the file it downloads, named by the address or by -O
+whatis               4 yes    man-db
+whereis              4 yes    util-linux
+which                4 yes    debianutils
+which.debianutils    4 yes    debianutils
+whiptail             4 yes    whiptail
+who                  4 yes    coreutils
+whoami               4 yes    coreutils
+wipefs               1 no     util-linux
+wtmpdb               1 no     wtmpdb
+x86_64               5 no     util-linux
+xargs                5 no     findutils            the command behind it can be read, the names only when it runs
+xauth                1 no     xauth*
+xsubpp               1 no     perl
+xxd                  1 no     xxd*                 a second name is the output file
+xz                   1 no     xz-utils
+xzcat                4 yes    xz-utils
+xzcmp                4 yes    xz-utils
+xzdiff               4 yes    xz-utils
+xzegrep              4 yes    xz-utils
+xzfgrep              4 yes    xz-utils
+xzgrep               4 yes    xz-utils
+xzless               4 yes    xz-utils
+xzmore               4 yes    xz-utils
+yes                  4 yes    coreutils
+ypdomainname         1 no     hostname             only with a new name
+zcat                 4 yes    gzip
+zcmp                 4 yes    gzip
+zdiff                4 yes    gzip
+zdump                4 yes    libc-bin
+zegrep               4 yes    gzip
+zfgrep               4 yes    gzip
+zforce               1 no     gzip
+zgrep                4 yes    gzip
+zic                  1 no     libc-bin
+zipdetails           4 yes    perl
+zless                4 yes    gzip
+zmore                4 yes    gzip
+znew                 1 no     gzip
+zramctl              1 no     util-linux           only with a size, -f or -r
+
+# Not installed by default, but named in the roadmap or part of a family it names
+7z                   1 no     7zip
+cargo                5 no     cargo                building runs build.rs
+createdb             3 no     postgresql-client-common
+curl                 5 no     curl                 -o and -O write a file; piped into a shell it runs code
+doas                 5 partly opendoas             a wrapper: options are declined
+docker               3 no     docker-cli           run, exec and build run other code
+dropdb               3 no     postgresql-client-common
+git                  1 partly git                  clean, reset --hard, checkout --, restore and branch -D
+grub-install         1 no     grub2-common
+ip6tables            3 no     iptables
+iptables             3 no     iptables
+make                 5 no     make                 even make -n can run parts of the Makefile
+mariadb              5 no     mariadb-client-core  mysql is the same program
+mkfs.btrfs           1 no     btrfs-progs
+mkfs.vfat            1 no     dosfstools
+mkfs.xfs             1 no     xfsprogs
+mysql                5 no     mariadb-client
+npm                  5 no     npm                  installing can run the package's own code
+parted               1 no     parted
+patch                2 no     patch                --dry-run changes nothing
+pip                  5 no     python3-pip          installing can run the package's own code
+pkexec               5 no     pkexec               a wrapper
+podman               3 no     podman               run, exec and build run other code
+psql                 5 no     postgresql-client-common with -c, the statement is in the command
+python               5 no     python3              on Debian the name is python3; python comes from python-is-python3
+redis-cli            5 no     redis-tools          FLUSHALL and DEL lose data
+rsync                2 no     rsync                --dry-run changes nothing, but a remote side needs the network
+sqlite3              5 no     sqlite3              a statement on the command line can be read
+sudo                 5 partly sudo                 a wrapper: options such as -u are declined
+sudoedit             5 no     sudo
+ufw                  2 no     ufw                  has --dry-run
+unzip                1 no     unzip
+unzstd               1 no     zstd
+update-grub          1 no     grub2-common
+update-initramfs     1 no     initramfs-tools
+visudo               5 no     sudo
+zip                  1 no     zip
+zstd                 1 no     zstd

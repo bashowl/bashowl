@@ -75,7 +75,7 @@ This box is never ticked for good. It comes back with each version.
   Check: `make check` and `make check-debian` give the same previews as before for today's 13 commands, with the same seeds.
 - [ ] The examples in a rule are its tests.
   Check: `make check` runs them, and changing one expected line makes it fail.
-- [ ] One list holds all commands with kind and status. docs/coverage.md and the number in the README are made from it.
+- [x] One list holds all commands with kind and status: `src/commands.txt`. docs/coverage.md and the number in the README are made from it.
   Check: `make check` fails when either of them is out of date.
 - [ ] Silence means "this changes nothing". For a command that changes things and has no preview yet, one dim line says so, and
   also for a command that isn't in our list. For one that runs other code, one line says what would run.

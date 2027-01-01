@@ -127,3 +127,16 @@ One line for each choice, newest last.
 - `tar` compares owners by number and reads the names only from /etc/passwd and /etc/group, as `chown` does.
 - `tar czf` with `--remove-files` can delete the files although it can't write the archive, because another program does the writing. So it gets no preview where the archive can't be written.
 - `tar` options are looked up word by word, because a file after `--` may be called `--occurrence`.
+- `mv`, `cp` and `install` share one function that asks the same questions in the same order as `copy_internal()` in coreutils, because the tools share that code too.
+- Several names with `-b`, `-u`, `-l`, `-s`, `--parents` and the like get a preview only when they have nothing to do with each other. Otherwise the order decides, and the answer is "no preview".
+- Whether an option exists here is read from the command's own `--help`, not from its version number, because distributions add options to older versions.
+- A backup is shown as "keeps the old b.log as b.log~" and not as a move, because people want to know that nothing is lost.
+- coreutils 9.1, as in Debian 12, puts a simple backup of a file in another folder into the folder you are in. There the preview declines and says so, by version number, because `--help` says nothing about a bug.
+- `install -d -m 600 src src/x` gets no preview: the first folder is closed by the time the second one is reached.
+- `cp --reflink` gets no preview: whether the disk can do it shows only when cp tries, and when it can't, an existing file has been emptied.
+- `ln` says where a link leads, and that it leads nowhere, as a dim line: people do make such links on purpose.
+- With more than 1,500 names, as in `rm d/*`, `rm` looks at the first 500 and says "at least", because it takes names in order. Of the rest it still reads options and the folders that matter most, such as `/`. `mv`, `cp` and the others give no preview then, because a file that would be overwritten could be among the rest.
+- `rm -r` looks up attached disks in /proc/self/mountinfo, which needs no rights.
+- `cp -u -p` onto a disk that may keep less exact times gets no preview when the times are less than 3 seconds apart.
+- tests/mounts.py is a test of its own, because attached disks need other containers than the random tests.
+- `cp` and `install` warn when a program loses its setuid bit, as `truncate` and `chown` do. With `cp -p` they don't, because the copy then gets the permissions of the source.

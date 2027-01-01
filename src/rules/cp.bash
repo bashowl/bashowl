@@ -1,12 +1,15 @@
 # cp: copies files and folders
 # kind: 1
-# options: -f, -i, -r, -R, -a, -p, -v, -n, -d, --force, --interactive, --recursive, --archive, --verbose, --no-clobber, --preserve,
-#     --preserve=mode
-# declined: -b, -H, -l, -L, -P, -s, -S .bak, -t old, -T, -u, -x, -Z, --backup, --parents, --link, --symbolic-link, --update,
-#     --no-preserve=mode, --remove-destination, --attributes-only, --reflink, --sparse=never, --no-dereference, --dereference,
-#     --one-file-system, --strip-trailing-slashes, --suffix=.bak, --target-directory=old, --no-target-directory, --context
-# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir old; echo x > old/a.log
+# options: -a, -b, -d, -f, -H, -i, -l, -L, -n, -p, -P, -r, -R, -s, -S .bak, -t old, -T, -u, -v, -x, -Z, --archive, --attributes-only, --backup,
+#     --backup=numbered, --context, --copy-contents, --debug, --dereference, --force, --interactive, --keep-directory-symlink, --link, --no-clobber, --no-dereference,
+#     --no-preserve=mode, --no-target-directory, --one-file-system, --parents, --preserve, --preserve=mode, --recursive, --reflink=auto,
+#     --remove-destination, --sparse=never, --strip-trailing-slashes, --suffix=.bak, --symbolic-link, --target-directory=old, --update, --update=none, --verbose
+# declined: --reflink, --reflink=always, -n --backup
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir -p old/sub; echo x > old/a.log; echo 1 > 'my file'; ln -s a.log link; ln -s nowhere lost; touch -d 2020-01-01 b.log; echo 7 > tool; chmod 4755 tool
 # examples:
+#   $ cp a.log tool
+#   tool will no longer run with the rights of its owner or group
+#   overwrites 1 file (2 B): tool
 #   $ cp a.log c.log
 #   creates 1 file: c.log
 #   $ cp a.log b.log
@@ -14,12 +17,40 @@
 #   $ cp a.log b.log old
 #   overwrites 1 file (2 B): old/a.log
 #   creates 1 file: old/b.log
+#   $ cp 'my file' new
+#   creates 1 file: new
+#   $ cp -b a.log b.log
+#   keeps the old b.log as b.log~
+#   creates 1 file: b.log
+#   $ cp -u b.log a.log
+#   a.log is not older, so -u leaves it alone
+#   $ cp -u a.log b.log
+#   overwrites 1 file (11 B): b.log
 #   $ cp -n a.log b.log
 #   b.log exists, so -n leaves it alone
+#   $ cp -r old new
+#   creates 1 file and 2 folders: new  new/a.log  new/sub
 #   $ cp old new
 #   old is a folder, so cp skips it without -r
-#   $ cp -r old new
-#   creates 1 file and 1 folder: new  new/a.log
+#   $ cp -r old/. new
+#   creates 1 file and 2 folders: new  new/a.log  new/sub
+#   $ cp --parents old/a.log old/sub
+#   creates 1 file and 1 folder: old/sub/old  old/sub/old/a.log
+#   $ cp -l a.log new
+#   creates 1 file: new
+#   $ cp -s a.log new
+#   creates 1 link: new
+#   $ cp -s a.log old/new
+#   -s makes links to a relative name only in this folder, so cp will refuse
+#   $ cp -P link new
+#   creates 1 link: new
+#   $ cp b.log link
+#   overwrites 1 file (10 B): a.log
+#   link is a link, so the file it points to changes
+#   $ cp lost new
+#   lost is a broken link, so cp cannot copy it
+#   $ cp a.log lost
+#   lost is a broken link, so cp will not write through it
 #   $ cp -r old old/sub
 #   no preview: this copies a folder into itself
 #   $ cp a.log a.log
@@ -28,10 +59,21 @@
 #   nofile does not exist
 #   $ cp a.log nofolder/
 #   nofolder/ is not a folder, so cp will refuse
-#   $ cp -u a.log b.log
-#   no preview: -u is not covered yet
+#   $ cp --attributes-only a.log b.log
+#   b.log keeps its text, because of --attributes-only
 
 _owl_cp() {
-  _owl_load mv && _owl_words "$@" && _owl_only firRapvnd '--force|--interactive|--recursive|--archive|--verbose|--no-clobber|--preserve' 'bHlLPstTuSxZ' || return
-  _owl_has f force && needs=either; _owl_place cp
+  _owl_load mv && _owl_getopt 'a/archive /attributes-only b/backup:: /copy-contents /debug d/ f/force H/ i/interactive l/link L/dereference n/no-clobber
+    P/no-dereference p/ /preserve:: /no-preserve: /parents /path rR/recursive /reflink:: /remove-destination /sparse: /strip-trailing-slashes
+    s/symbolic-link S:/suffix: t:/target-directory: T/no-target-directory u/update:: v/verbose /keep-directory-symlink x/one-file-system
+    Z/context::' "$@" || return
+  local lead= compare= copy_contents= mounted= mounts=(); _owl_has '' copy-contents && copy_contents=1
+  _owl_has '' context && [[ -e /sys/fs/selinux/enforce && "${flags[*]}" == *--context=* ]] && { why="--context is not covered yet"; return; }
+  _owl_place cp
+  [[ ! $why && ! $root ]] && (( EUID )) && ! _owl_has '' attributes-only && ! _owl_keeps_mode && _owl_loses_rights
+}
+_owl_keeps_mode() { # do the copies get the permissions of the sources?
+  local f keep=; for f in "${flags[@]}"; do
+    case $f in --archive | -p | --preserve) keep=1 ;; --preserve=*) [[ $f == *[=,]@(m|a)* ]] && keep=1 ;; --no-preserve=*) [[ $f == *[=,]@(m|a)* ]] && keep= ;; esac
+  done; [[ $keep ]]
 }

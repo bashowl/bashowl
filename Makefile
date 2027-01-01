@@ -1,5 +1,5 @@
 # make            build the plugin (needs only gcc; no bash headers)
-# make check      compare the examples in the rules with their previews, ask for one with every option the rules list, compare 1,000 previews with what the commands really do, in scratch folders under /tmp, and check the help texts and the lists
+# make check      compare the examples in the rules with their previews, ask in a folder with 100,000 files, ask for one with every option the rules list, compare 1,000 previews with what the commands really do, in scratch folders under /tmp, and check the help texts and the lists
 # make lists     write the tables in docs/coverage.md and the numbers in the README from src/commands.txt
 # make check-debian   the same inside Debian 12, 13 and testing with git and sudo, and with commands that delete files (podman or docker)
 # make check-others   the same inside Ubuntu 22.04, Ubuntu 24.04 and Fedora
@@ -24,6 +24,7 @@ check: all
 	python3 tools/lists.py --check
 	python3 tests/help.py
 	python3 tests/rules.py
+	python3 tests/many.py
 	python3 tests/truth.py 1000
 
 DEBIAN := 12 13 testing

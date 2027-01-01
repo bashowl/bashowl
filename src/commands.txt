@@ -104,7 +104,7 @@ compopt              4 yes    built-in             changes only this shell
 continue             4 yes    built-in
 corelist             4 yes    perl
 coresched            5 no     util-linux-extra
-cp                   1 partly coreutils            -b, -H, -l, -L, -P, -s, -t, -u, -T and --parents are declined
+cp                   1 partly coreutils            every option; not yet checked in root's shell and behind sudo. --reflink, and several names that have to do with each other with some options, are declined
 cpan                 5 no     perl
 cpan5.40-x86_64-linux-gnu 5 no     libperl5.40
 cpio                 1 no     cpio
@@ -307,7 +307,7 @@ infocmp              4 yes    ncurses-bin
 infotocap            4 yes    ncurses-bin
 init                 3 no     systemd-sysv         the whole machine
 insmod               3 no     kmod
-install              1 no     coreutils
+install              1 partly coreutils            every option; not yet checked in root's shell and behind sudo. -s on what isn't a program, --strip-program, -C with -p or with two files of one name, and -d with a mode that closes the way to a later name are declined
 installkernel        1 no     debianutils
 instmodsh            1 no     perl
 invoke-rc.d          3 no     init-system-helpers
@@ -345,7 +345,7 @@ libnetcfg            4 yes    perl
 link                 1 no     coreutils
 linux32              5 no     util-linux
 linux64              5 no     util-linux
-ln                   1 no     coreutils
+ln                   1 partly coreutils            every option; not yet checked in root's shell and behind sudo
 lnstat               4 yes    iproute2
 local                4 yes    built-in
 locale               4 yes    libc-bin
@@ -422,7 +422,7 @@ mount                3 no     mount                without names it only lists
 mountpoint           4 yes    util-linux
 mt                   1 no     cpio
 mt-gnu               1 no     cpio
-mv                   1 partly coreutils            -b, -t, -u and -T are declined
+mv                   1 partly coreutils            every option; not yet checked in root's shell and behind sudo. Several names that have to do with each other are declined with -b and -u
 namei                4 yes    util-linux
 nano                 5 no     nano                 an editor: what changes is decided inside it
 nawk                 5 no     mawk                 print > file writes; system() runs code
@@ -545,9 +545,9 @@ resizepart           1 no     util-linux-extra
 return               4 yes    built-in
 rev                  4 yes    util-linux
 rgrep                4 yes    grep
-rm                   1 partly coreutils            -r on a folder you may not read is declined, and so are shortened long options
+rm                   1 partly coreutils            every option; not yet checked in root's shell and behind sudo. -r on a folder you may not read is declined
 rmail                5 no     exim4-daemon-light*
-rmdir                1 no     coreutils
+rmdir                1 partly coreutils            every option; not yet checked in root's shell and behind sudo
 rmmod                3 no     kmod
 rmt                  5 no     tar
 rmt-tar              5 no     tar
@@ -600,7 +600,7 @@ shadowconfig         1 no     passwd
 shasum               4 yes    perl
 shift                4 yes    built-in
 shopt                4 yes    built-in             changes only this shell
-shred                1 no     coreutils
+shred                1 partly coreutils            every option; not yet checked in root's shell and behind sudo. --random-source with a normal file is declined
 shuf                 1 no     coreutils            only -o writes a file
 shutdown             3 no     systemd-sysv         the whole machine
 skill                3 no     procps
@@ -728,7 +728,7 @@ unexpand             4 yes    coreutils
 uniq                 1 no     coreutils            a second name is the output file
 unix_chkpwd          4 yes    libpam-modules-bin
 unix_update          1 no     libpam-modules-bin
-unlink               1 no     coreutils
+unlink               1 partly coreutils            every option; not yet checked in root's shell and behind sudo
 unlzma               1 no     xz-utils
 unset                4 yes    built-in             changes only this shell
 unshare              5 no     util-linux

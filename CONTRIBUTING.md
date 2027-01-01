@@ -8,9 +8,9 @@ make check
 ```
 
 `make check` makes up 1,000 random commands, asks for each preview, really runs the command in a scratch folder under
-`/tmp`, and compares. It takes about 15 seconds and never deletes anything. First it asks for a preview with
-every option the rules list, and checks that the lists are up to date and that `bashowl help` and the manual page,
-`src/bashowl.1`, name every setting and command. The list of commands with a preview gets into both by itself.
+`/tmp`, and compares. It takes about 15 seconds and never deletes anything. First it compares the examples
+in the rules with what bashowl shows, asks for a preview with every option the rules list, and checks that the lists are
+up to date and that `bashowl help` and the manual page, `src/bashowl.1`, name every setting and command. The list of commands with a preview gets into both by itself.
 
 ## The five kinds of commands
 
@@ -51,8 +51,13 @@ read only when somebody types that command. Here is how `tee` was added:
 
    `options` get a preview, and `declined` ones a "no preview" with a reason. An option that needs a word after it comes with one, as in
    `-C old`. A long list goes on in the next line, with four more spaces. `folder` makes the sample folder for the examples. Under each
-   example stand the rows it shows, or nothing when it shows nothing. `make check` puts every option into the first example and looks whether the
-   file is right about it. It doesn't run the examples yet; that is the next box in PLAN.md.
+   example stand the rows it shows, or nothing when it shows nothing.
+
+   The examples are tests. `make check` asks for a preview of each, in a fresh sample folder and as an ordinary user, and fails when a row
+   differs. Only the order of the names in a row may, because the disk decides it. Then it puts every option into the first example and looks whether the
+   file is right about it. `python3 tests/rules.py tee` does all this for one command, in a second.
+   `make check-debian` also runs the examples of kind 1 for real, in a container, and compares. It doesn't run those with `sudo`, `~`, `..`, a `$name` or a
+   path that starts with `/`. Make sure something really changes: a file that is replaced by the same text counts as not changed.
 
 2. **Write the function** `_owl_tee` below that. In its name, `_` stands for everything that isn't a letter or digit: `_owl_apt_get`. It gets the words after the command name, and it fills lists:
 

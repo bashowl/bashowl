@@ -1,9 +1,9 @@
 # rm: deletes files and folders
 # kind: 1
 # options: -f, -i, -I, -r, -R, -d, -v, --force, --recursive, --interactive, --interactive=always, --interactive=once,
-#     --interactive=never, --dir, --verbose, --one-file-system, --preserve-root, --no-preserve-root
-# declined: --interactive=no, --recurs
-# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir -p old/empty; echo x > 'my file'
+#     --interactive=never, --interactive=no, --recurs, --dir, --verbose, --one-file-system, --preserve-root, --preserve-root=all, --no-preserve-root
+# declined: none
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir -p old/empty; echo x > 'my file'; ln -s old link
 # examples:
 #   $ rm a.log
 #   deletes 1 file (10 B): a.log
@@ -30,22 +30,42 @@
 #   $nothing is empty here
 #   this is your entire system
 #   rm refuses to delete / itself
+#   $ rm -- -odd
+#   -odd does not exist
+#   $ rm -r old b.log
+#   deletes 1 file and 2 folders (11 B): old  old/empty  b.log
+#   $ rm link
+#   deletes 1 file (3 B): link
+#   $ rm -r link/
+#   deletes 1 folder: link/empty
+#   link is a link: with a slash at the end, rm empties its folder and keeps the link
+#   $ rm old/../a.log
+#   deletes 1 file (10 B): old/../a.log
+#   $ rm *.log
+#   deletes 2 files (21 B): a.log  b.log
+#   $ rm -r .
+#   rm refuses to delete .
 #   $ rm $(ls)
 #   no preview: $(ls) is only known once it runs
 
 _owl_rm() {
-  _owl_words "$@" && _owl_only fiIrRdv '--force|--recursive|--interactive|--dir|--verbose|--one-file-system|--preserve-root|--no-preserve-root' || return
-  local p l here odd= lap= rec= stay= sys=() todo=() ask= force= at=0 keys=(); local -A gone=() dirs=()
+  _owl_getopt 'd/dir f/force i/ I/ /interactive:: /one-file-system /no-preserve-root /preserve-root:: rR/recursive v/verbose' "$@" || return
+  local apart= mounts=() p l here odd= lap= rec= stay= sys=() todo=() ask= force= at=0 keys=() late=() real=(); local -A gone=() dirs=()
   _owl_has '[rR]' recursive && rec=1
   for p in "${flags[@]}"; do                                             # the last of -f, -i and -I decides
     case $p in
-      --interactive | --interactive=always) ask=all force= ;; --interactive=once) ask=once force= ;; --interactive=never) ask=never ;;
-      --interactive=*) why="$p is not covered yet"; return ;; --force) ask= force=1 ;; --*) ;;
-      *) p=${p//[!fiI]/}; case ${p: -1} in f) ask= force=1 ;; i) ask=all force= ;; I) ask=once force= ;; esac ;;
+      -i | --interactive) ask=all force= ;; -I) ask=once force= ;; --force) ask= force=1 ;;
+      --interactive=*)
+        _owl_pick --interactive "${p#*=}" 'never|no|none' once 'always|yes' || return
+        case ${reply[0]} in never) ask=never ;; once) ask=once force= ;; *) ask=all force= ;; esac ;;
+      --preserve-root=*) [[ ${p#*=} == all ]] || { _owl_fails "rm stops with an error: --preserve-root can only be 'all'"; return; }; apart=1 ;;
+      --no-preserve-root) [[ "$*" == *--no-preserve-root* ]] || { _owl_fails "rm wants --no-preserve-root written out in full"; return; } ;;
     esac
   done
   (( ${#args[@]} )) || [[ $force ]] || last=fail
+  here=$(builtin pwd -P)
   for p in "${args[@]}"; do
+    [[ $force && -d $p && ${todo[0]} ]] && late+=("$p")
     if [[ $p =~ ^/+$ ]]; then
       warn+=("this is your entire system")
       if [[ ! $rec ]]; then _owl_fails "$p is a folder, so rm skips it without -r"
@@ -55,7 +75,7 @@ _owl_rm() {
     fi
     l=${p%"${p##*[!/]}"}
     [[ -d $p && ! $rec && $force && ( $l == @(.|*/.) || ( $p == */ && -L $l ) ) ]] && _owl_has d dir && { why="$p with -d and -f ends differently in different versions of rm"; return; }
-    [[ -e $p && $force && $l == *[!./]*/@(.|..) ]] && for l in "${todo[@]}"; do [[ -d $l && ! -L $l ]] && { why="$p may be gone by then, and rm refuses it only if it is still there"; return; }; done
+    [[ -e $p && $force && $l == *[!./]*/@(.|..) ]] && for l in "${todo[@]}"; do [[ -d $l ]] && { why="$p may be gone by then, and rm refuses it only if it is still there"; return; }; done
     [[ -e $p ]] && case ${p%"${p##*[!/]}"} in . | .. | */. | */..) _owl_fails "rm refuses to delete $p"; continue ;; esac
     if [[ -d $p && ! -L $p ]]; then                                      # link/ too: rm empties its folder and keeps the link
       if [[ $rec ]]; then
@@ -67,6 +87,12 @@ _owl_rm() {
     elif [[ -e $p || -L $p ]]; then todo+=("$p")
     elif [[ ! $force ]]; then _owl_missing "$p"; fi
   done
+  if [[ ! $rec && ${late[0]} ]]; then                                    # rm -f link link/: the folder is refused only if it is still there
+    for l in "${todo[@]}"; do [[ -d $l || -L $l ]] && odd=1; done
+    [[ $odd ]] && { _owl_real "${late[@]}"; for p in "${!late[@]}"; do
+      _owl_plain "${late[p]}" "${real[p]}" || { why="${late[p]} goes through a link or .., and what comes before it may be gone by then"; return; }; done; }
+    odd=
+  fi
   for p in "${todo[@]}"; do l=${p%"${p##*[!/]}"}; [[ $p == */ && -L $l ]] && stay=$l; done
   [[ $stay ]] && (( ${#args[@]} > 1 )) && { why="$stay is a link with a slash at the end, next to other names"; return; }
   [[ $rec ]] || flat=1; _owl_under "${todo[@]}"; flat=
@@ -77,7 +103,7 @@ _owl_rm() {
   elif (( ${#todo[@]} > 1 )); then
     _owl_once "${todo[@]}" || return
     local -A all=(); (( ${#reply[@]} < ${#todo[@]} )) && lap=1; for p in "${keys[@]}"; do all[${p:-/}]=1; done; [[ ${all[/]} ]] && lap=1
-    at=0; gone=() here=$(builtin pwd -P); for p in "${keys[@]}"; do      # deleted already, so rm reports an error
+    at=0; gone=(); for p in "${keys[@]}"; do      # deleted already, so rm reports an error
       l=${todo[at++]}; [[ $odd ]] && ! _owl_plain "$l" "$p" && { why="$l goes through a link or .., and what comes before it may be gone by then"; return; }
       [[ -d ${todo[at-1]} || -L ${todo[at-1]} ]] && odd=1
       [[ ${gone[/]} && ! $force ]] && last=fail
@@ -88,13 +114,45 @@ _owl_rm() {
     done
     [[ $lap ]] && { _owl_once "${found[@]}" || return; found=("${reply[@]}"); }
   fi
-  del+=("${found[@]}")
   (( ${#sys[@]} )) && warn+=("includes top-level system folders: ${sys[*]:0:6}")
+  [[ $rec ]] && (( ${#todo[@]} )) && { _owl_mounts; (( ${#mounts[@]} )) && { _owl_rm_mounts || return; }; }
+  del+=("${found[@]}")
   p=                                                                     # questions come first: only three notes fit on screen
   if [[ $ask == once ]]; then [[ $rec || ${#args[@]} -gt 3 ]] && (( ${#args[@]} )) && p="it will ask once before deleting" asks=1
   elif [[ $ask == all ]] && (( ${#todo[@]} )); then p="it will ask before deleting"; fi
   [[ $p ]] && note=("${note[@]:0:n[6]}" "$p" "${note[@]:n[6]}")
+  [[ $names ]] && _owl_has d dir && { why="more than 1500 names are too many to check with -d"; return; }
+  [[ $names ]] && { more=1 last=maybe; note+=("these are more than 1500 names, and only the first ones were looked at"); }
   [[ $force || $ask == @(all|never) ]] || asks=${asks:-0}                   # then it still asks about read-only files
+}
+_owl_mounts() { # where disks and other folders are attached, into mounts
+  local p
+  while read -r _ _ _ _ p _; do [[ $p != / ]] && { printf -v p %b "$p"; mounts+=("$p"); }; done < /proc/self/mountinfo
+} 2>/dev/null
+_owl_rm_mounts() { # rm empties a folder where a disk is attached, but the folder itself stays, and so do the ones around it
+  local i m p q f dev left=() held=() lost=() more_than_one; local -A stays=()
+  _owl_once "${todo[@]}" || return
+  for i in "${!todo[@]}"; do
+    p=${todo[i]%"${todo[i]##*[!/]}"}; [[ -d ${todo[i]} && ! -L $p && ${todo[i]} =~ [^/] ]] || continue
+    for m in "${mounts[@]}"; do
+      [[ $m == "${keys[i]}" || $m == "${keys[i]}"/* ]] || continue
+      [[ $apart ]] && { why="--preserve-root=all with attached disks is not covered yet"; return 1; }
+      q=$p${m#"${keys[i]}"}; last=fail held+=("$q")
+      if _owl_has '' one-file-system && [[ $q != "$p" && $(stat -c %d -- "$q") != $(stat -c %d -- "$p") ]]; then
+        for f in "${found[@]}"; do [[ $f == "$q"/* ]] && stays[$f]=1; done
+      elif [[ $q != "$p" ]]; then lost+=("$q"); fi
+      while stays[$q]=1; [[ $q != "$p" ]]; do q=${q%/*}; done
+      stays[${todo[i]}]=1
+    done
+  done
+  (( ${#stays[@]} )) || return 0
+  (( ${#lost[@]} )) && { _owl_list "${lost[@]}"; warn+=("what is on the disk${more_than_one:+s} attached at $f goes too"); }
+  _owl_list "${held[@]}"; if [[ $more_than_one ]]; then note+=("disks or folders are attached at $f, so these stay"); else note+=("$f is where a disk or folder is attached, so it stays"); fi
+  for f in "${found[@]}"; do [[ ${stays[$f]} ]] || left+=("$f"); done; found=("${left[@]}")
+}
+_owl_list() { # names : the first three and how many more, into f. The caller's more_than_one says if there are several
+  local p l=(); local -A once=(); for p in "$@"; do [[ ${once[$p]} ]] || l+=("$p"); once[$p]=1; done
+  printf -v f '%s, ' "${l[@]:0:3}"; f=${f%, }; more_than_one=${l[1]:+1}; (( ${#l[@]} > 3 )) && f+=" and $(( ${#l[@]} - 3 )) more"; return 0
 }
 _owl_empties() { # folder : is it empty once the names in todo are gone? rm works through its names in order
   local q d same=()
@@ -106,7 +164,7 @@ _owl_empties() { # folder : is it empty once the names in todo are gone? rm work
   (( ${#same[@]} )) || { _owl_empty "$1"; return; }
   while IFS= read -r -d '' q; do
     for d in "${same[@]}"; do [[ ${gone[$d/$q]} ]] && continue 2; done; return 1
-  done < <(find "$1/" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null || printf '/\0')
+  done < <(find "${1/#-/./-}/" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null || printf '/\0')
 }
 _owl_rm_allowed() { # will rm ask about read-only files?
   local p d i ro=()

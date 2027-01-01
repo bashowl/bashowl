@@ -134,6 +134,7 @@ For each box, the check is the list "When a command is finished" in CONTRIBUTING
 says "yes" for them.
 
 - [ ] `rm`, `rmdir`, `unlink`, `shred`, `mv`, `cp`, `install`, `ln` with all options, among them `cp -u -b --parents`, `mv -u -b` and `ln -sf`.
+  All options are done and compared with real runs. Open: behind every `sudo` option and in root's shell, which need the first boxes of 0.6.
 - [ ] `chmod`, `chown`, `chgrp`, `touch`, `mkdir`, `mktemp`, `mkfifo`, `mknod`, `truncate`. They have previews, and the random tests also
   run them with `sudo` and as root. What is missing is the sudo box in 0.6: behind `sudo -u NAME` they say "no preview".
 - [ ] `tar`: unpacking with `--strip-components` and only some files, and making or adding to an archive. All of it has a preview or a reason

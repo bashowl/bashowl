@@ -26,7 +26,7 @@
 # declined: --same-owner, -F ./x.sh, --info-script=./x.sh, --new-volume-script=./x.sh, -L 9, --tape-length=9, -M, --multi-volume,
 #     --volno-file=x, -G, -g x, --incremental, --listed-incremental=x, -K a.log, --starting-file=a.log, -I ./x.sh, --to-command=./x.sh,
 #     --checkpoint-action=exec=./x.sh
-# folder: mkdir -p web/img old; echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; echo '<p>' > web/index.html; echo png > web/img/logo.png; tar cf a.tar a.log b.log; tar czf web.tgz web; echo '<h1>' > web/index.html; echo new > a.log; rm b.log; ln -s old link; echo 1 > 'my file'; echo 2 > -odd; mkdir -p shut/in; echo 1 > shut/in/f; tar cf shut.tar shut; echo 22 > shut/in/f; chmod 555 shut
+# folder: mkdir -p web/img old; echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; echo '<p>' > web/index.html; echo png > web/img/logo.png; tar cf a.tar a.log b.log; tar czf web.tgz web; echo '<h1>' > web/index.html; echo new > a.log; rm b.log; ln -s old link; echo 1 > 'my file'; echo 2 > -odd; mkdir -p shut/in; echo 1 > shut/in/f; tar cf shut.tar shut; echo 22 > shut/in/f; chmod 555 shut; echo v > v.log; cp v.log v.log.~1~; tar cf num.tar v.log.~1~ v.log; rm v.log.~1~
 # examples:
 #   $ tar -xf a.tar
 #   overwrites 1 file (4 B): a.log
@@ -48,6 +48,8 @@
 #   $ tar xf a.tar --skip-old-files
 #   creates 1 file: b.log
 #   a.log exists, so tar leaves it alone
+#   $ tar xf num.tar --backup
+#   no preview: the archive has backups with numbers in it too, and what --backup does then is not covered yet
 #   $ tar xf a.tar --backup
 #   overwrites 1 file (4 B): a.log
 #   creates 2 files: a.log~  b.log
@@ -449,6 +451,7 @@ _owl_tar_there() { # may it change the archive f? 0: yes, 1: there is none, so i
 _owl_tar_aside() { # file : it gets another name before a new one takes its place. b becomes that name
   local x d=. y=0 z e; b=$1$suffix; [[ $1 == */* ]] && d=${1%/*}/
   if [[ $backup != simple ]]; then
+    [[ $job == x && "/${nm[*]}" == *.~[0-9]*~* ]] && { why="the archive has backups with numbers in it too, and what --backup does then is not covered yet"; return 1; }
     while IFS= read -r -d '' x; do
       [[ $x == "${1##*/}".~+([0-9])~ ]] || continue
       z=${x%\~} z=${z##*\~}; (( 10#$z > y )) && y=$(( 10#$z ))

@@ -19,6 +19,9 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - The Debian package, built, checked and tested in clean containers, 64 and 32 bits, a minute: `make check-package` (needs podman or docker)
 - Empty variables and `rm`, in containers: `python3 tests/empty.py` (needs pyte, and podman or docker)
 - What `rm` asks about read-only files, in containers: `python3 tests/asks.py` (the same needs)
+- Folders where a disk is attached, in containers: `python3 tests/mounts.py 12 13 testing` (needs podman or docker)
+- A folder with 100,000 files: `python3 tests/many.py` (part of `make check`)
+- Only some commands, while working on them: `python3 tests/truth.py 1000 --only mv,cp --made-up --image bashowl-test:13 --removals`
 - The page's demo against the real tool: `node tests/demo.mjs`
 - After a change in src/commands.txt: `make lists` writes the tables in docs/coverage.md and the numbers in README.md
 - One preview as text: `make && bash --norc -c 'enable -f src/bashowl.so bashowl; bashowl on src/engine.bash; bashowl explain "mv a b"'`
@@ -77,6 +80,8 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - Test as an ordinary user, not as root. Root never meets a permission problem, and that hid real mistakes: `chmod -R 600 folder` locks its owner out halfway, `cp` can't replace a read-only file but `mv` can, and `sudo` does not cover a `>`.
 - Whatever `src/bashowl.bash` leaves in the shell shows up when the person presses Tab. Our 38 functions did, so the engine is loaded only in the copy.
 - A small system may lack a tool the engine asks. Without `diff`, as in Fedora's container image, `sed -i` seemed to change nothing.
+- `mv a b` renames before it checks its options together, so `mv -n -b a new` ends with an error and has moved the file all the same.
+- What a version number promises can be wrong: Ubuntu 24.04's coreutils 9.4 knows `--update=none-fail`, which came with 9.5. Ask `--help` for the option, as `_owl_offers` does.
 - git's messages are translated. Read them with LC_ALL=C.
 - `history_tokenize` splits `&>>` into `&>` and `>`.
 - The random tests find only what they make up. They passed for `find . -name x -delete` while `find . -delete -name x` was wrong.

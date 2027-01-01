@@ -591,6 +591,72 @@ _owl_all() {
 _owl_enough() { # looks at no more names than we count
   (( ${#args[@]} > BASHOWL_LIMIT )) && { args=("${args[@]:0:BASHOWL_LIMIT}"); more=1 last=maybe; }
 }
+# Reads options the way getopt_long does, for commands that take values. Each word of the first argument is LETTERS/LONG:
+# "f/force S:/suffix: u/update:: i/ /debug". One : means that a value must follow, two that it can, after =.
+# flags gets the long name, as in --suffix=.bak, or the letter where there is no long one. args gets everything else.
+_owl_getopt() {
+  local spec=$1 o w l v r=() i hit only= exact; shift; args=() flags=()
+  for w in "$@"; do
+    _owl_expand "$w" || return
+    if (( ${#reply[@]} > 500 && ${#r[@]} + ${#reply[@]} > 1500 )); then                          # one by one, they would take longer than a person waits
+      [[ $cmd == rm ]] || { why="more than 1500 names are too many to check one by one"; return 1; }
+      # rm takes its names in order, so the first 500 are right whatever follows. Of the rest, only options and the folders that matter most count
+      names=1; readarray -d '' -t hit < <(printf '%s\0' "${reply[@]:500}" | LC_ALL=C grep -zaE "^(-.*|/+([^/]+/*)?|(.*/)?\.{0,2}/*|${HOME//[!a-zA-Z0-9\/]/.+}/*)\$"; (( $? < 2 )) && printf 'read\0')
+      [[ ${hit[-1]-} == read ]] || { why="more than 1500 names could not be read"; return 1; }; unset 'hit[-1]'
+      reply=("${reply[@]:0:500}" "${hit[@]}")
+    fi
+    r+=("${reply[@]}")
+  done
+  for (( i = 0; i < ${#r[@]}; i++ )); do
+    w=${r[i]}
+    if [[ $only || $w != -?* ]]; then args+=("$w"); continue; elif [[ $w == -- ]]; then only=1; continue; fi
+    if [[ $w == --* ]]; then
+      w=${w#--} v=; [[ $w == *=* ]] && v="=${w#*=}"; w=${w%%=*} hit=() exact=
+      [[ $w ]] && for o in $spec help version; do
+        o=${o#*/}; l=${o%%:*}; [[ $o && $l == "$w" ]] && hit=("$o") && break; [[ $o && $l == "$w"* ]] && hit+=("$o")
+      done
+      if (( ${#hit[@]} > 1 )); then why="--$w could be short for several options"; return 1; fi
+      o=${hit[0]}; l=${o%%:*}
+      if [[ ! $o || ( $v && $o != *: ) ]]; then _owl_fails "$cmd stops with an error: it does not know --$w${v:+ with a value}"; return 1; fi
+      [[ $l == @(help|version) ]] && { args=() flags=(); return 1; }       # it prints that and stops
+      if [[ $o == *[!:]: && ! $v ]]; then (( ++i < ${#r[@]} )) || { _owl_fails "--$l needs a word after it"; return 1; }; v="=${r[i]}"; fi
+      flags+=("--$l$v")
+    else
+      w=${w#-}; while [[ $w ]]; do
+        v=${w:0:1} w=${w:1} l=; for o in $spec; do [[ ${o%%/*} == *"$v"* && $v != [:/] ]] && { l=$o; break; }; done
+        [[ $l ]] || { _owl_fails "$cmd stops with an error: it does not know -$v"; return 1; }
+        o=-$v; [[ ${l#*/} ]] && { o=${l#*/}; o=--${o%%:*}; }
+        if [[ ${l%%/*} == *: ]]; then
+          [[ $w ]] || { (( ++i < ${#r[@]} )) || { _owl_fails "-$v needs a word after it"; return 1; }; w=${r[i]}; }
+          o+="=$w" w=
+        fi
+        flags+=("$o")
+      done
+    fi
+  done
+}
+_owl_pick() { # option value choices... : which choice does the value mean? It may be shortened. Choices that mean the same are written a|b
+  local o=$1 v=$2 c w hit=(); shift 2; reply=()
+  for c in "$@"; do
+    for w in ${c//|/ }; do [[ $w == "$v" ]] && { reply=("${c%%|*}"); return; }; done
+    for w in ${c//|/ }; do [[ $w == "$v"* ]] && { hit+=("${c%%|*}"); break; }; done
+  done
+  (( ${#hit[@]} == 1 )) && { reply=("${hit[0]}"); return; }
+  _owl_fails "$cmd stops with an error: $o cannot be '$v'"; return 1
+}
+_owl_offers() { # option words : does the command installed here know this option? Its help text has the words then
+  [[ $help ]] || help=$(LC_ALL=C command "$cmd" --help 2>/dev/null)
+  [[ $help == *"GNU coreutils"* ]] || { why="bashowl does not know this version of $cmd"; return 1; }
+  [[ $help == *"$2"* ]] || { _owl_fails "$cmd here is too old for $1"; return 1; }
+}
+_owl_environment() { # name : what the command finds under this name in its environment, into reply
+  reply=()
+  [[ $given == *" $1 "* ]] && { why="$1 is set just for this command"; return 1; }
+  [[ -v $1 && ${!1@a} == *x* ]] || return 0
+  [[ $root ]] && { why="sudo may not pass $1 on"; return 1; }
+  reply=("${!1}")
+}
+
 _owl_fails() { note+=("$1"); last=fail; }                              # the command would end with an error
 _owl_hidden() { # a name that seems not to be there: or may you only not look? Then nobody knows
   local d=$1; while [[ ! -e $d && $d == */* ]]; do d=${d%/*}; [[ -d ${d:-/} && ! -x ${d:-/} ]] && { why="you may not look inside ${d:-/}"; return; }; done
@@ -603,6 +669,7 @@ _owl_missing() { # a name that is not there: is it a pattern that matched nothin
 _owl_empty() { [[ -z $(find "${1/#-/./-}" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null) ]]; }
 
 # Lists everything under the given paths into found, stopping at the limit. With flat set, only the paths themselves.
+# walk=-L goes through links, and stay_on=-xdev doesn't go into other disks.
 _owl_under() {
   local a=() t s p; found=()
   for p in "$@"; do [[ $p == -* ]] && p=./$p; a+=("$p"); done
@@ -611,7 +678,7 @@ _owl_under() {
     [[ $p ]] || { more=1; continue; }                                 # find could not read everything
     (( ${#found[@]} >= BASHOWL_LIMIT )) && { more=1; break; }
     found+=("$p"); kind[$p]=$t; size[$p]=$s
-  done < <(find "${a[@]}" ${flat:+-maxdepth 0} -printf '%y\t%s\t%p\0' 2>/dev/null || printf 'x\t0\t\0')
+  done < <(find $walk "${a[@]}" $stay_on ${flat:+-maxdepth 0} -printf '%y\t%s\t%p\0' 2>/dev/null || printf 'x\t0\t\0')
 }
 
 # The same names without repeats, into reply. a.log, ./a.log, src/../a.log and link-to-this-folder/a.log are one file.
@@ -644,7 +711,8 @@ _owl_split() { # path : its folder into q, its last part into p
 
 # ---- 2. What each command would do ------------------------------------------------------------------
 # That is in rules/NAME.bash, one file for each command, and it is read only when that command is in the line.
-# Its function _owl_NAME fills: del, over, make, chg, moved (paths) and warn, note (sentences).
+# Its function _owl_NAME fills: del, over, make, chg, moved, back (paths) and warn, note (sentences). back has pairs, like moved: a file, and
+# the name its old version is kept under. swap[path]=1 says that a new file takes the place of this one.
 
 _owl_knows() { [[ $OWL_COMMANDS == *"/$1/"* ]]; }                      # a / can't be part of a name, so nothing else matches
 _owl_load() { # name : reads its rule, once. What is not a letter, digit or _ becomes _ in the function's name
@@ -657,13 +725,15 @@ _owl_load() { # name : reads its rule, once. What is not a letter, digit or _ be
 # and says in needs what it takes to change a file: folder (a new file takes its place), or nothing for writing into the file itself.
 # With "checked" the rule has looked at all of chg by itself. With "either" it writes into the file, or replaces it where it may not.
 _owl_allowed() {
-  local p d in=("${del[@]:n[0]}" "${make[@]:n[2]}" "${moved[@]:n[4]}") self=(); local -A seen=()
+  local p d in=("${del[@]:n[0]}" "${make[@]:n[2]}" "${moved[@]:n[4]}" "${back[@]:n[7]}") self=(); local -A seen=()
   case $needs in
     folder) in+=("${over[@]:n[1]}" "${chg[@]:n[3]}") ;;
     checked) self=("${over[@]:n[1]}") ;;
+    owner) for p in "${chg[@]:n[3]}"; do [[ -O $p ]] || { why="$p belongs to someone else"; return; }; done ;;
     *) self=("${over[@]:n[1]}" "${chg[@]:n[3]}") ;;
   esac
   for p in "${self[@]}"; do
+    [[ ${swap[$p]} ]] && { in+=("$p"); continue; }
     [[ -w $p ]] && continue
     if [[ $needs == either ]]; then in+=("$p"); else why="you may not change $p"; return; fi
   done
@@ -679,12 +749,12 @@ _owl_allowed() {
 # ---- 3. Walking the line --------------------------------------------------------------------------------
 
 _owl_mark() { local i; for (( i = ${#ways[@]}; i < ${#chg[@]}; i++ )); do ways[i]=$what; done; }   # each name in chg keeps its own what
-_owl_count() { count=$(( ${#del[@]} + ${#over[@]} + ${#make[@]} + ${#chg[@]} + ${#moved[@]} + ${#warn[@]} )); }
+_owl_count() { count=$(( ${#del[@]} + ${#over[@]} + ${#make[@]} + ${#chg[@]} + ${#moved[@]} + ${#back[@]} + ${#warn[@]} )); }
 
 _owl_command() { # separator words... : one command from the line
-  local sep=$1 cmd= neg= dead= before count n words=() redir=() m opened=() how=() w i rule asks= stdin= needs= unnamed= outside= alien=; shift
+  local sep=$1 cmd= neg= dead= before count n words=() redir=() m opened=() how=() w i rule asks= stdin= needs= unnamed= outside= alien= given= help= names=; shift
   (( $# )) || return
-  _owl_count; before=$count; n=(${#del[@]} ${#over[@]} ${#make[@]} ${#chg[@]} ${#moved[@]} ${#warn[@]} ${#note[@]})
+  _owl_count; before=$count; n=(${#del[@]} ${#over[@]} ${#make[@]} ${#chg[@]} ${#moved[@]} ${#warn[@]} ${#note[@]} ${#back[@]})
   [[ $prev == @('|'|'|&') ]] && stdin=/dev/null                           # where its input comes from, if not from the terminal
   while (( $# )); do
     case $1 in
@@ -710,7 +780,7 @@ _owl_command() { # separator words... : one command from the line
       _owl_expand "$1" || return; [[ $'\n'$(compgen -b)$'\n' == *$'\n'"${reply[0]}"$'\n'* ]] || { alien=${reply[0]}; set --; break; }
     elif [[ $1 == @(command|nohup|time|!) ]]; then [[ $1 == '!' ]] && neg=1; [[ $1 == nohup ]] && stdin=/dev/null outside=$1; shift
     elif [[ $1 =~ ^[A-Za-z_][A-Za-z0-9_]*\+?= ]]; then
-      (( $# == 1 )) && [[ $sep != '|' ]] && frozen="an earlier part of this line sets a variable first"; shift
+      (( $# == 1 )) && [[ $sep != '|' ]] && frozen="an earlier part of this line sets a variable first"; given+=" ${1%%[+=]*} "; shift
     else break; fi
   done
   if [[ $1 == @(for|while|until|if|then|else|elif|fi|do|done|case|esac|select|function|'{'|'}'|'[[') ]]; then why="loops and conditions are not covered yet"; return; fi
@@ -745,7 +815,7 @@ _owl_command() { # separator words... : one command from the line
   [[ ! $why && ! $root ]] && (( EUID )) && { _owl_allowed; [[ ! $why && $rule ]] && declare -F "${rule}_allowed" >/dev/null && "${rule}_allowed"; }
   [[ $why ]] && return
   [[ $neg ]] && case $last in ok) last=fail ;; fail) last=ok ;; esac
-  _owl_mark; m=(${#del[@]} ${#over[@]} ${#make[@]} ${#chg[@]} ${#moved[@]} ${#warn[@]} ${#note[@]})
+  _owl_mark; m=(${#del[@]} ${#over[@]} ${#make[@]} ${#chg[@]} ${#moved[@]} ${#warn[@]} ${#note[@]} ${#back[@]})
   for (( i = 0; i < ${#redir[@]}; i += 2 )); do _owl_redirect "${redir[i]}" "${redir[i+1]}"; [[ $why || $dead ]] && return; done
   _owl_count; (( count > before )) && (( steps++ ))
 }
@@ -788,18 +858,18 @@ _owl_redirect() { # operator word
 }
 _owl_dead() { # reason : bash cannot open the file, so the whole command never starts
   del=("${del[@]:0:n[0]}" "${del[@]:m[0]}") over=("${over[@]:0:n[1]}" "${over[@]:m[1]}") make=("${make[@]:0:n[2]}" "${make[@]:m[2]}") chg=("${chg[@]:0:n[3]}" "${chg[@]:m[3]}") ways=("${ways[@]:0:n[3]}" "${ways[@]:m[3]}")
-  moved=("${moved[@]:0:n[4]}" "${moved[@]:m[4]}") warn=("${warn[@]:0:n[5]}" "${warn[@]:m[5]}") note=("${note[@]:0:n[6]}" "${note[@]:m[6]}")
+  back=("${back[@]:0:n[7]}" "${back[@]:m[7]}") moved=("${moved[@]:0:n[4]}" "${moved[@]:m[4]}") warn=("${warn[@]:0:n[5]}" "${warn[@]:m[5]}") note=("${note[@]:0:n[6]}" "${note[@]:m[6]}")
   _owl_fails "$1, so ${cmd:-this} will not run"; dead=1
 }
 
 _owl_main() {
-  local seg=() args=() flags=() reply=() found=() del=() over=() make=() chg=() ways=() moved=() warn=() note=() empty=() old=() new=()
-  local -A kind=() size=()
+  local seg=() args=() flags=() reply=() found=() del=() over=() make=() chg=() ways=() moved=() back=() warn=() note=() empty=() old=() new=()
+  local -A kind=() size=() swap=()
   local w IFS=$' \t\n' mine=                                         # words are still split with your own IFS
   for w in find stat diff sed tar git lsblk realpath ps pgrep command_not_found_handle; do
     declare -F "$w" >/dev/null && { mine+=" $w "; unset -f "$w"; }    # look things up with the real tools
   done
-  local why= what= sudo= flat= more=0 lines=0 sample= i n=${#OWL_TOK[@]} steps=0 frozen= root= human= last=ok last_before=ok prev= count i0
+  local why= what= sudo= flat= walk= stay_on= more=0 lines=0 sample= i n=${#OWL_TOK[@]} steps=0 frozen= root= human= last=ok last_before=ok prev= count i0
   for (( i = 0; i <= n; i++ )); do
     w=${OWL_TOK[i]-;}; [[ $w == '#'* ]] && { i=$n; w=';'; }            # a comment ends the line
     case $w in
@@ -834,18 +904,20 @@ _owl_human() { # bytes -> human
   if (( u )); then human="$b.$d ${U[u]}"; else human="$b B"; fi
 }
 _owl_line() { # colour verb path...
-  local c=$1 verb=$2 p files=0 dirs=0 bytes=0 ask=() s; shift 2; (( $# )) || return
+  local c=$1 verb=$2 p files=0 links=0 dirs=0 bytes=0 ask=() s; shift 2; (( $# )) || return
   for p in "$@"; do
     case ${kind[$p]} in
       d) (( dirs++ )) ;;
       '') if [[ -d $p && ! -L $p ]]; then (( dirs++ )); else (( files++ )); [[ -f $p ]] && ask+=("$p"); fi ;;
+      l) if [[ $verb == creates ]]; then (( links++ )); else (( files++, bytes += ${size[$p]:-0} )); fi ;;
       *) (( files++ )); (( bytes += ${size[$p]:-0} )) ;;
     esac
   done
   if (( ${#ask[@]} )); then while read -r s; do (( bytes += s )); done < <(stat -c %s -- "${ask[@]}" 2>/dev/null); fi
   s=$verb; (( more )) && s+=" at least"
   (( files )) && { s+=" $files file"; (( files > 1 )) && s+=s; }
-  (( files && dirs )) && s+=" and"
+  (( links )) && { (( files )) && { (( dirs )) && s+=, || s+=" and"; }; s+=" $links link"; (( links > 1 )) && s+=s; }
+  (( files + links && dirs )) && s+=" and"
   (( dirs )) && { s+=" $dirs folder"; (( dirs > 1 )) && s+=s; }
   [[ $verb != creates && $verb != cuts* ]] && (( bytes )) && { _owl_human $bytes; s+=" ($human)"; }
   s+=":"
@@ -860,6 +932,7 @@ _owl_print() {
     for w in "${del[@]}"; do printf 'del\t%s\n' "$w"; done; for w in "${over[@]}"; do printf 'over\t%s\n' "$w"; done
     for w in "${make[@]}"; do printf 'make\t%s\n' "$w"; done; for i in "${!chg[@]}"; do printf 'chg\t%s\t%s\n' "${chg[i]}" "${ways[i]}"; done
     for (( i = 0; i < ${#moved[@]}; i += 2 )); do printf 'move\t%s\t%s\n' "${moved[i]}" "${moved[i+1]}"; done
+    for (( i = 0; i < ${#back[@]}; i += 2 )); do printf 'back\t%s\t%s\n' "${back[i]}" "${back[i+1]}"; done
     (( more )) && printf 'more\n'
     for w in "${note[@]}"; do printf 'note\t%s\n' "$w"; done; for w in "${warn[@]}"; do printf 'warn\t%s\n' "$w"; done; return
   fi
@@ -868,8 +941,11 @@ _owl_print() {
   for w in "${warn[@]}"; do _owl_say r "$w"; done
   _owl_line r deletes "${del[@]}"
   if (( ${#moved[@]} == 2 )); then _owl_say p "moves ${moved[0]} to ${moved[1]}"
+  elif (( ${#moved[@]} == 4 )) && [[ ${moved[0]} == "${moved[3]}" ]]; then _owl_say p "${moved[0]} and ${moved[1]} change places"
   elif (( ${#moved[@]} )); then _owl_say p "moves $(( ${#moved[@]} / 2 )) items to ${moved[1]%/*}/"; fi
   _owl_line r overwrites "${over[@]}"
+  if (( ${#back[@]} == 2 )); then _owl_say g "keeps the old ${back[0]#./} as ${back[1]#./}"
+  elif (( ${#back[@]} )); then _owl_say g "keeps $(( ${#back[@]} / 2 )) old files under new names, such as ${back[1]#./}"; fi
   _owl_line g creates "${make[@]}"
   while (( ${#chg[@]} )); do                                               # one row for each kind of change
     what=${ways[0]} now=() later=() left=()
@@ -1317,13 +1393,16 @@ END_OF_THIS_PART
 cat > "$1/cp.bash" <<'END_OF_THIS_PART' || return
 # cp: copies files and folders
 # kind: 1
-# options: -f, -i, -r, -R, -a, -p, -v, -n, -d, --force, --interactive, --recursive, --archive, --verbose, --no-clobber, --preserve,
-#     --preserve=mode
-# declined: -b, -H, -l, -L, -P, -s, -S .bak, -t old, -T, -u, -x, -Z, --backup, --parents, --link, --symbolic-link, --update,
-#     --no-preserve=mode, --remove-destination, --attributes-only, --reflink, --sparse=never, --no-dereference, --dereference,
-#     --one-file-system, --strip-trailing-slashes, --suffix=.bak, --target-directory=old, --no-target-directory, --context
-# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir old; echo x > old/a.log
+# options: -a, -b, -d, -f, -H, -i, -l, -L, -n, -p, -P, -r, -R, -s, -S .bak, -t old, -T, -u, -v, -x, -Z, --archive, --attributes-only, --backup,
+#     --backup=numbered, --context, --copy-contents, --debug, --dereference, --force, --interactive, --keep-directory-symlink, --link, --no-clobber, --no-dereference,
+#     --no-preserve=mode, --no-target-directory, --one-file-system, --parents, --preserve, --preserve=mode, --recursive, --reflink=auto,
+#     --remove-destination, --sparse=never, --strip-trailing-slashes, --suffix=.bak, --symbolic-link, --target-directory=old, --update, --update=none, --verbose
+# declined: --reflink, --reflink=always, -n --backup
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir -p old/sub; echo x > old/a.log; echo 1 > 'my file'; ln -s a.log link; ln -s nowhere lost; touch -d 2020-01-01 b.log; echo 7 > tool; chmod 4755 tool
 # examples:
+#   $ cp a.log tool
+#   tool will no longer run with the rights of its owner or group
+#   overwrites 1 file (2 B): tool
 #   $ cp a.log c.log
 #   creates 1 file: c.log
 #   $ cp a.log b.log
@@ -1331,12 +1410,40 @@ cat > "$1/cp.bash" <<'END_OF_THIS_PART' || return
 #   $ cp a.log b.log old
 #   overwrites 1 file (2 B): old/a.log
 #   creates 1 file: old/b.log
+#   $ cp 'my file' new
+#   creates 1 file: new
+#   $ cp -b a.log b.log
+#   keeps the old b.log as b.log~
+#   creates 1 file: b.log
+#   $ cp -u b.log a.log
+#   a.log is not older, so -u leaves it alone
+#   $ cp -u a.log b.log
+#   overwrites 1 file (11 B): b.log
 #   $ cp -n a.log b.log
 #   b.log exists, so -n leaves it alone
+#   $ cp -r old new
+#   creates 1 file and 2 folders: new  new/a.log  new/sub
 #   $ cp old new
 #   old is a folder, so cp skips it without -r
-#   $ cp -r old new
-#   creates 1 file and 1 folder: new  new/a.log
+#   $ cp -r old/. new
+#   creates 1 file and 2 folders: new  new/a.log  new/sub
+#   $ cp --parents old/a.log old/sub
+#   creates 1 file and 1 folder: old/sub/old  old/sub/old/a.log
+#   $ cp -l a.log new
+#   creates 1 file: new
+#   $ cp -s a.log new
+#   creates 1 link: new
+#   $ cp -s a.log old/new
+#   -s makes links to a relative name only in this folder, so cp will refuse
+#   $ cp -P link new
+#   creates 1 link: new
+#   $ cp b.log link
+#   overwrites 1 file (10 B): a.log
+#   link is a link, so the file it points to changes
+#   $ cp lost new
+#   lost is a broken link, so cp cannot copy it
+#   $ cp a.log lost
+#   lost is a broken link, so cp will not write through it
 #   $ cp -r old old/sub
 #   no preview: this copies a folder into itself
 #   $ cp a.log a.log
@@ -1345,12 +1452,23 @@ cat > "$1/cp.bash" <<'END_OF_THIS_PART' || return
 #   nofile does not exist
 #   $ cp a.log nofolder/
 #   nofolder/ is not a folder, so cp will refuse
-#   $ cp -u a.log b.log
-#   no preview: -u is not covered yet
+#   $ cp --attributes-only a.log b.log
+#   b.log keeps its text, because of --attributes-only
 
 _owl_cp() {
-  _owl_load mv && _owl_words "$@" && _owl_only firRapvnd '--force|--interactive|--recursive|--archive|--verbose|--no-clobber|--preserve' 'bHlLPstTuSxZ' || return
-  _owl_has f force && needs=either; _owl_place cp
+  _owl_load mv && _owl_getopt 'a/archive /attributes-only b/backup:: /copy-contents /debug d/ f/force H/ i/interactive l/link L/dereference n/no-clobber
+    P/no-dereference p/ /preserve:: /no-preserve: /parents /path rR/recursive /reflink:: /remove-destination /sparse: /strip-trailing-slashes
+    s/symbolic-link S:/suffix: t:/target-directory: T/no-target-directory u/update:: v/verbose /keep-directory-symlink x/one-file-system
+    Z/context::' "$@" || return
+  local lead= compare= copy_contents= mounted= mounts=(); _owl_has '' copy-contents && copy_contents=1
+  _owl_has '' context && [[ -e /sys/fs/selinux/enforce && "${flags[*]}" == *--context=* ]] && { why="--context is not covered yet"; return; }
+  _owl_place cp
+  [[ ! $why && ! $root ]] && (( EUID )) && ! _owl_has '' attributes-only && ! _owl_keeps_mode && _owl_loses_rights
+}
+_owl_keeps_mode() { # do the copies get the permissions of the sources?
+  local f keep=; for f in "${flags[@]}"; do
+    case $f in --archive | -p | --preserve) keep=1 ;; --preserve=*) [[ $f == *[=,]@(m|a)* ]] && keep=1 ;; --no-preserve=*) [[ $f == *[=,]@(m|a)* ]] && keep= ;; esac
+  done; [[ $keep ]]
 }
 END_OF_THIS_PART
 cat > "$1/dd.bash" <<'END_OF_THIS_PART' || return
@@ -1574,6 +1692,133 @@ _owl_git() {
   esac
 }
 END_OF_THIS_PART
+cat > "$1/install.bash" <<'END_OF_THIS_PART' || return
+# install: copies files and sets their permissions, or makes folders
+# kind: 1
+# options: -b, -c, -C, -d, -D, -m 644, -p, -S .bak, -t old, -T, -v, -Z, --backup, --backup=numbered, --compare, --context, --debug, --directory,
+#     --mode=644, --no-target-directory, --preserve-context, --preserve-timestamps, --suffix=.bak, --target-directory=old, --verbose, -o nosuchuser, -g nosuchgroup, --owner=nosuchuser, --group=nosuchgroup
+# declined: -s, --strip, -s --strip-program=x, -C -p
+# folder: echo 'echo hi' > run.sh; echo 'echo new' > new.sh; mkdir -p old/sub; echo x > old/run.sh; chmod 700 old; ln -s new.sh link; echo 1 > 'my file'; echo 7 > tool2; chmod 4755 tool2
+# examples:
+#   $ install run.sh tool2
+#   tool2 will no longer run with the rights of its owner or group
+#   overwrites 1 file (2 B): tool2
+#   $ install run.sh tool
+#   creates 1 file: tool
+#   $ install run.sh new.sh
+#   overwrites 1 file (9 B): new.sh
+#   $ install -m 644 run.sh new.sh old
+#   overwrites 1 file (2 B): old/run.sh
+#   creates 1 file: old/new.sh
+#   $ install -b run.sh old
+#   keeps the old old/run.sh as old/run.sh~
+#   creates 1 file: old/run.sh
+#   $ install 'my file' old
+#   creates 1 file: old/my file
+#   $ install -D run.sh app/bin/tool
+#   creates 1 file and 2 folders: app  app/bin  app/bin/tool
+#   $ install -d app/bin app/share
+#   creates 3 folders: app  app/bin  app/share
+#   $ install -d old
+#   changes permissions on 1 folder: old
+#   $ install -d new.sh
+#   new.sh is not a folder, so install will refuse
+#   $ install run.sh link
+#   overwrites 1 file (6 B): link
+#   $ install old app
+#   old is a folder, so install skips it
+#   $ install nofile old
+#   nofile does not exist
+#   $ install run.sh run.sh
+#   run.sh and run.sh are the same file
+#   $ install run.sh nofolder/tool
+#   there is no folder nofolder, so install will refuse
+#   $ install -m 9 run.sh tool
+#   9 is not a mode, so install will refuse
+#   $ install -s run.sh tool
+#   no preview: run.sh is not a program, and then -s may delete the copy again
+
+_owl_install() {
+  _owl_load mv && _owl_getopt 'b/backup:: c/ C/compare /debug d/directory D/ g:/group: m:/mode: o:/owner: p/preserve-timestamps /preserve-context s/strip
+    /strip-program: S:/suffix: t:/target-directory: T/no-target-directory v/verbose Z/context::' "$@" || return
+  local lead= compare= copy_contents= folders= cut= f v mode=755 group= owner= x other= verb=install
+  for f in "${flags[@]}"; do
+    v=${f#*=}
+    case $f in
+      --compare) compare=1 ;; --directory) folders=1 ;; -D) lead=1 ;; --strip) cut=1 ;; --mode=*) mode=$v ;; --group=*) group=$v ;; --owner=*) owner=$v ;;
+      --strip-program=*) x=$v ;; --debug) _owl_offers "$f" "$f" || return ;;
+      --context=*) [[ ! -e /sys/fs/selinux/enforce ]] || { why="--context is not covered yet"; return; } ;;
+    esac
+  done
+  [[ $compare ]] && _owl_has '' preserve-timestamps && { why="-C with -p is an error in some versions of install"; return; }
+  [[ $cut && $x ]] && { why="this runs ${x:0:30} on the copy"; return; }
+  if [[ $mode =~ ^0*([0-7]{1,4})$ ]]; then mode=${BASH_REMATCH[1]}
+  elif [[ $mode =~ ^[ugoa]*([-+=]([rwxXst]*|[ugo]))+(,[ugoa]*([-+=]([rwxXst]*|[ugo]))+)*$ ]]; then mode=
+  else _owl_fails "$mode is not a mode, so install will refuse"; return; fi
+  if [[ $owner && $owner != *[!0-9]* ]]; then x=$owner; elif [[ $owner ]]; then x=$(id -u -- "$owner" 2>/dev/null) || { _owl_fails "there is no user $owner"; return; }; fi
+  [[ $owner && $x != "$EUID" ]] && other=$owner
+  if [[ $group && $group != *[!0-9]* ]]; then x=$group; elif [[ $group ]]; then x=$(getent group "$group" 2>/dev/null) || { _owl_fails "there is no group $group"; return; }; x=${x#*:*:} x=${x%%:*}; fi
+  [[ $group && " $(id -G) " != *" $x "* ]] && other=$group
+  if [[ $folders ]]; then
+    [[ $cut ]] && { _owl_fails "-d and -s do not go together"; return; }
+    _owl_has '' target-directory && { _owl_fails "-d and -t do not go together"; return; }
+    _owl_install_folders; return
+  fi
+  if [[ $cut ]]; then
+    local tdir=; _owl_has '' target-directory && tdir=1
+    [[ $compare ]] && { _owl_fails "-C and -s do not go together"; return; }
+    for f in "${args[@]}"; do
+      [[ -f $f && -r $f ]] || continue; x=; IFS= LC_ALL=C read -r -N 4 x < "$f" 2>/dev/null
+      [[ $x == $'\x7fELF' || ( $f == "${args[-1]}" && ! $tdir && ${#args[@]} -gt 1 ) ]] || { why="$f is not a program, and then -s may delete the copy again"; return; }
+    done
+    command -v strip >/dev/null || { why="-s needs strip, which is not installed"; return; }
+  fi
+  _owl_place install; [[ $why || ! $mode ]] || (( 8#$mode & 06000 )) || _owl_loses_rights
+  [[ $other && ! $root && ! $why ]] && (( EUID && ${#over[@]} + ${#make[@]} > n[1] + n[2] )) && _owl_fails "only root may give files to $other, so install ends with an error"
+}
+_owl_install_folders() {
+  local p d f x i have want real closes=; local -A built=() shut=()
+  _owl_has '' no-target-directory && (( ${#args[@]} > 2 )) && { _owl_fails "install -T takes two names"; return; }
+  needs=owner; (( ${#args[@]} )) || { last=fail; return; }
+  [[ $other && ! $root ]] && (( EUID )) && { why="only root may give folders to $other"; return; }
+  [[ $root ]] || (( ! EUID )) || { if [[ $mode ]]; then (( (8#$mode & 0300) == 0300 )); else [[ ,${flags[*]##*--mode=} =~ ,[ua]+[=+][rsX]*w[rsX]*x ]]; fi || closes=1; }
+  for p in "${args[@]}"; do
+    d=${p%"${p##*[!/]}"}; d=${d:-${p:0:1}}
+    [[ $d ]] || { _owl_missing "$p"; continue; }
+    real=$(realpath -m -- "$d")
+    if (( ${#shut[@]} )); then                                                                 # does the way there lead through one of them?
+      for ((i=1; i<=${#d}; i++)); do
+        [[ ${d:i:1} == / || $i == ${#d} ]] || continue
+        for x in "${!shut[@]}"; do
+          f=$(realpath -m -- "${d:0:i}"); [[ $f == "$x"/* || ( $f == "$x" && $i -lt ${#d} ) ]] && { why="-m closes ${shut[$x]} before $d is reached"; return; }
+        done
+      done
+    fi
+    if [[ -d $d ]]; then [[ ${built[$real]} ]] && continue                                     # it gets the permissions anyway
+      [[ $mode ]] || { why="${d#./} exists, and what -m changes there is not covered yet"; return; }
+      have=$(( 8#$(stat -L -c %a -- "$d") )) want=$(( 8#$mode ))
+      if (( (have & 0777) != (want & 0777) || (want & 07000 & ~have) )); then
+        built[$real]=1 what="permissions on"; [[ -L $d ]] && d=${real#"$PWD"/}                                   # the folder changes, not the link
+        chg+=("$d"); fi
+    elif [[ -e $d ]]; then _owl_fails "$d is not a folder, so install will refuse"
+    else _owl_folders "$d" || { [[ $why ]] && return; continue; }; fi
+    if [[ $closes && ( -d $d || ! -e $d ) ]]; then shut[$real]=$d; [[ $PWD/ == "$real"/* ]] && { why="-m closes the folder you are in"; return; }; fi
+  done
+}
+_owl_identical() { # source target : does install -C leave it alone?
+  [[ -f $1 && -f $2 && ! -L $2 ]] || return
+  local a; a=$(stat -c '%s %a %u %g' -- "$2")
+  [[ ${a%% *} == "$(stat -L -c %s -- "$1")" ]] || return
+  [[ $mode ]] || { why="-C with -m ${flags[*]##*=} is not covered yet"; return 1; }
+  [[ $owner$group ]] && { why="-C with -o or -g is not covered yet"; return 1; }
+  [[ $root ]] && { why="-C with sudo is not covered yet"; return 1; }
+  printf -v mode %o $(( 8#$mode ))
+  [[ ${a#* } == "$mode $UID $(id -rg)" && ${#mode} -le 3 && $(stat -L -c %a -- "$1") == ???  ]] || return
+  [[ -r $1 && -r $2 ]] || return
+  command -v cmp >/dev/null || { why="-C needs cmp, to see whether the files differ"; return 1; }
+  cmp -s -- "$1" "$2"
+}
+END_OF_THIS_PART
 cat > "$1/kill.bash" <<'END_OF_THIS_PART' || return
 # kill: stops programs by their number
 # kind: 3
@@ -1643,6 +1888,164 @@ cat > "$1/killall.bash" <<'END_OF_THIS_PART' || return
 #   no preview: $(cat name) is only known once it runs
 
 _owl_killall() { _owl_load pkill && _owl_pkill "$@"; }
+END_OF_THIS_PART
+cat > "$1/ln.bash" <<'END_OF_THIS_PART' || return
+# ln: gives a file a second name, or makes a link to it
+# kind: 1
+# options: -b, -d, -f, -F, -i, -L, -n, -P, -s, -s -r, -S .bak, -t old, -T, -v, --backup, --backup=numbered, --directory, --force, --interactive, --logical,
+#     --no-dereference, --no-target-directory, --physical, --symbolic, -s --relative, --suffix=.bak, --target-directory=old, --verbose
+# declined: none
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir old; echo x > old/a.log; ln -s old link; echo 1 > 'my file'
+# examples:
+#   $ ln a.log new
+#   creates 1 file: new
+#   new and a.log are then one file with two names
+#   $ ln -s a.log new
+#   creates 1 link: new
+#   new leads to a.log
+#   $ ln -s b.log old/new
+#   creates 1 link: old/new
+#   old/new leads nowhere: there is no old/b.log
+#   $ ln -sr b.log old/new
+#   creates 1 link: old/new
+#   old/new leads to b.log
+#   $ ln -s a.log b.log
+#   b.log exists, so ln will refuse without -f
+#   $ ln -sf a.log b.log
+#   overwrites 1 file (11 B): b.log
+#   b.log leads to a.log
+#   $ ln -sb a.log b.log
+#   keeps the old b.log as b.log~
+#   creates 1 link: b.log
+#   b.log leads to a.log
+#   $ ln -s a.log b.log old
+#   creates 1 link: old/b.log
+#   old/a.log exists, so ln will refuse without -f
+#   old/b.log would lead to itself
+#   $ ln -s 'my file' new
+#   creates 1 link: new
+#   new leads to my file
+#   $ ln -s old new
+#   creates 1 link: new
+#   new leads to old
+#   $ ln old new
+#   old is a folder, and only files can have a second name. Use ln -s
+#   $ ln -sfn nowhere link
+#   overwrites 1 file: link
+#   link leads nowhere: there is no nowhere
+#   $ ln nofile new
+#   nofile does not exist
+#   $ ln -s a.log nofolder/new
+#   there is no folder nofolder, so ln will refuse
+#   $ ln -sf a.log a.log
+#   a.log and a.log are the same file
+#   $ ln a.log -- -odd
+#   creates 1 file: -odd
+#   -odd and a.log are then one file with two names
+
+_owl_ln() {
+  needs=folder
+  _owl_load mv && _owl_getopt 'b/backup:: dF/directory f/force i/interactive L/logical n/no-dereference P/physical r/relative s/symbolic S:/suffix:
+    t:/target-directory: T/no-target-directory v/verbose' "$@" || return
+  local verb=ln f s t d to src dest into= sym= rel= logical= force= inter= same= alone= bak= end= bk asks= k at=0 keys=() real_src=() tdir=() many all=() mounted= mounts=(); local -A highest=() device=() seen=() landed=() goal=()
+  for f in "${flags[@]}"; do
+    case $f in
+      --force) force=1 inter= ;; --interactive) inter=1 force= ;; --logical) logical=1 ;; --physical) logical= ;; --no-dereference) same=1 ;;
+      --relative) rel=1 ;; --symbolic) sym=1 ;; --no-target-directory) alone=1 ;;
+      --target-directory=*)
+        (( ${#tdir[@]} )) && { _owl_fails "only one -t is allowed"; return; }
+        tdir=("${f#*=}"); [[ -d $tdir ]] || { _owl_fails "${tdir:-an empty name} is not a folder, so ln will refuse"; return; } ;;
+    esac
+  done
+  (( ${#args[@]} )) || { last=fail; return; }
+  [[ $rel && ! $sym ]] && { _owl_fails "-r works only together with -s"; return; }
+  [[ $alone && ( ${#tdir[@]} -gt 0 || ${#args[@]} -ne 2 ) ]] && { _owl_fails "ln -T takes two names and no -t"; return; }
+  _owl_backups || return
+  src=("${args[@]}")
+  if (( ${#tdir[@]} )); then dest=$tdir into=1
+  elif (( ${#args[@]} == 1 )); then dest=. into=1
+  else
+    dest=${args[-1]}; unset 'src[-1]'
+    [[ -d $dest && ! $alone && ! ( $same && -L $dest ) ]] && into=1
+  fi
+  [[ $into && $same && -L $dest ]] || [[ ! $into && ${#src[@]} -gt 1 ]] && { _owl_fails "$dest is not a folder, so ln will refuse"; return; }
+  if [[ ! $into ]]; then
+    [[ $dest == */ || ! $dest ]] && { _owl_fails "${dest:-an empty name} is not a folder, so ln will refuse"; return; }
+    [[ $dest == */* && ! -d ${dest%/*}/ ]] && { _owl_fails "there is no folder ${dest%/*}, so ln will refuse"; return; }
+  fi
+  many=${#src[@]}; (( many > 1 )) && { _owl_once "${src[@]}" "$dest/." || return; real_src=("${keys[@]}"); }
+  for s in "${src[@]}"; do
+    k=${real_src[at++]} f=${s%"${s##*[!/]}"}; t=$dest; [[ $into ]] && t=${dest%/}/${f##*/}; d=.; [[ $t == */* ]] && d=${t%/*}/
+    [[ $s ]] || { _owl_missing "$s"; continue; }
+    if [[ $k && ! $sym ]]; then f=$k; while [[ $f == */* ]]; do [[ ${landed[$f]} ]] && { why="$s changes before it gets a second name"; return; }; f=${f%/*}; done; fi
+    if [[ ! $sym ]]; then
+      if [[ $logical && -L $s && ! -e $s ]]; then _owl_fails "$s is a broken link, so ln -L cannot follow it"; continue; fi
+      [[ -e $s || -L $s ]] || { _owl_missing "$s"; continue; }
+      [[ -d $s && ( $logical || ! -L $s ) ]] && { [[ $inter && ( -L $t || -e $t && ! -d $t || ${seen[$t]} ) ]] && _owl_has '' directory && asks=1; _owl_fails "$s is a folder, and only files can have a second name. Use ln -s"; continue; }
+    fi
+    to=$s; [[ $rel ]] && { to=$(realpath -m --relative-to="$(realpath -m -- "$d")" -- "$s") || { why="$s could not be looked up"; return; }; }
+    if [[ -e $t || -L $t || ${seen[$t]} ]]; then
+      if [[ ! $force$inter$bak ]]; then _owl_fails "$t exists${seen[$t]:+ by then}, so ln will refuse without -f"; continue; fi
+      [[ -d $t && ! -L $t ]] && { _owl_fails "$t is a folder, so ln will refuse"; continue; }
+      if [[ ${seen[$t]} ]]; then
+        [[ $bak || $inter ]] && { why="two links would both become $t"; return; }
+        if [[ $sym ]]; then seen[$t]=$to goal[$t]=$to; else _owl_fails "two sources share the name ${t##*/}, so ln will refuse the second"; fi; continue
+      fi
+      if [[ ! -L $t && $to -ef $t ]] || [[ ! $sym && ! $logical && -L $s && -L $t ]]; then
+        _owl_once "$to" "$t" || return
+        if (( ${#reply[@]} == 1 )); then
+          if [[ $bak ]]; then [[ $sym ]]; else [[ $inter ]]; fi || { _owl_fails "$s and $t are the same file"; continue; }
+          [[ ! $sym ]] && { asks=$inter; [[ $root || -w $d ]] || _owl_fails "you may not change what is in $d"; continue; }
+        elif [[ $sym && $force && ! $bak && $(stat -L -c %h -- "$to") == 1 ]]; then _owl_fails "$s and $t are the same file"; continue
+        elif [[ ! $sym && ( ! -L $s || $logical ) && ! $bak ]]; then note+=("$t is $s already"); asks=$inter; continue
+        elif [[ ! $sym && -L $s && ! $logical && "$(stat -c %d:%i -- "$s")" == "$(stat -c %d:%i -- "$t")" ]]; then why="$s and $t are one link with two names"; return; fi
+      fi
+      [[ $sym ]] || _owl_linkable "$s" "$d" "${logical:-1}" || { [[ $why ]] && return; continue; }
+      [[ $inter ]] && asks=1
+      if [[ $bak ]]; then _owl_backup "$t" || { [[ $why ]] && return; continue; }; [[ ${seen[$bk]} ]] && { why="$bk is also the name of a backup"; return; }; seen[$bk]=1 make+=("$t"); else over+=("$t"); fi
+    else
+      [[ $sym ]] || _owl_linkable "$s" "$d" "${logical:-1}" || { [[ $why ]] && return; continue; }
+      make+=("$t")
+    fi
+    [[ $t == "${make[-1]-}" && ( $sym || ( -L $s && ! $logical ) ) ]] && kind[$t]=l
+    seen[$t]=$to; [[ $k ]] && landed[${real_src[-1]}/${t##*/}]=1
+    if [[ ! $sym ]]; then (( many == 1 )) && note+=("$t and $s are then one file with two names"); continue; fi
+    [[ ${goal[$t]} ]] || all+=("$t"); goal[$t]=$to
+  done
+  (( ! ${#all[@]} )) || _owl_ln_leads || return
+  [[ $asks ]] && note+=("it will ask before overwriting")
+}
+_owl_ln_leads() { # where do the new links in all lead? To nowhere, to themselves, or through each other
+  local t d f i=0 k hit at here lost=0 self=(); local -A fresh=() trail=()
+  _owl_once "${all[@]}" || return; here=$(builtin pwd -P); for k in "${keys[@]}"; do fresh[$k]=1; done; self=("${keys[@]}")
+  for t in "${all[@]}"; do
+    k=${self[i++]} f=${goal[$t]} d=; [[ $f != /* && $t == */* ]] && d=${t%/*}/; f=$d$f
+    _owl_trail "$f"
+    if [[ $hit && $hit != "$k" ]]; then why="one of these links would lead through another"; return 1; fi
+    if [[ $hit ]] && (( ${#all[@]} == 1 )); then note+=("${t#./} would lead to itself")
+    elif [[ $hit || ! -e $f ]]; then
+      (( lost++ )) || if [[ $hit ]]; then note+=("${t#./} leads nowhere: it would lead to itself"); else note+=("${t#./} leads nowhere: there is no ${f#./}"); fi
+    elif (( many == 1 )); then if [[ $rel ]]; then note+=("${t#./} leads to $s"); else note+=("${t#./} leads to ${f#./}"); fi; fi
+  done
+  (( lost > 1 )) && note+=("$(( lost - 1 )) more of these links lead nowhere"); return 0
+}
+_owl_trail() { # path : is one of the new links on the way there? Its full name goes into hit, and the way's end into at
+  local d=${1%/*} rest=$1 p l hops=0; hit=
+  if [[ $1 != */* || $1 == */ ]]; then d=
+  elif [[ ${trail[$d]} ]]; then at=${trail[$d]} rest=${1##*/}; [[ $at == !* ]] && { hit=${at#!}; return; }
+  elif [[ $d ]]; then _owl_trail "$d/"; trail[$d]=${hit:+!}${hit:-${at:-/}}; [[ $hit ]] && return; rest=${1##*/}
+  fi
+  if [[ ! $d ]]; then at=$here; [[ $1 == /* ]] && at=; fi
+  at=${at%/}
+  while [[ $rest ]]; do
+    p=${rest%%/*}; if [[ $rest == */* ]]; then rest=${rest#*/}; else rest=; fi
+    case $p in '' | .) continue ;; ..) at=${at%/*}; continue ;; esac
+    p=$at/$p; [[ ${fresh[$p]} ]] && { hit=$p; return; }
+    if [[ -L $p ]]; then
+      (( ++hops > 40 )) && return; l=$(readlink -- "$p"); rest=$l/$rest; [[ $l == /* ]] && at=
+    else at=$p; fi
+  done
+}
 END_OF_THIS_PART
 cat > "$1/mkdir.bash" <<'END_OF_THIS_PART' || return
 # mkdir: makes folders
@@ -1938,10 +2341,10 @@ END_OF_THIS_PART
 cat > "$1/mv.bash" <<'END_OF_THIS_PART' || return
 # mv: moves or renames files and folders
 # kind: 1
-# options: -f, -i, -n, -v, --force, --interactive, --no-clobber, --verbose
-# declined: -b, -S .bak, -t old, -T, -u, -Z, --backup, --suffix=.bak, --target-directory=old, --no-target-directory, --update,
-#     --context, --strip-trailing-slashes, --exchange, --no-copy, --debug
-# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir -p old/sub; echo x > old/a.log
+# options: -b, -f, -i, -n, -S .bak, -t old, -T, -u, -v, -Z, --backup, --backup=numbered, --context, --debug, --exchange, --force, --interactive, --no-clobber,
+#     --no-copy, --no-target-directory, --strip-trailing-slashes, --suffix=.bak, --target-directory=old, --update, --update=none, --verbose
+# declined: -n --backup
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir -p old/sub; echo x > old/a.log; echo 1 > 'my file'; ln -s a.log link; touch -d 2020-01-01 b.log
 # examples:
 #   $ mv a.log c.log
 #   moves a.log to c.log
@@ -1951,12 +2354,34 @@ cat > "$1/mv.bash" <<'END_OF_THIS_PART' || return
 #   $ mv a.log b.log old
 #   moves 2 items to old/
 #   overwrites 1 file (2 B): old/a.log
+#   $ mv -t old a.log b.log
+#   moves 2 items to old/
+#   overwrites 1 file (2 B): old/a.log
+#   $ mv 'my file' new
+#   moves my file to new
+#   $ mv -b a.log b.log
+#   moves a.log to b.log
+#   keeps the old b.log as b.log~
+#   $ mv --backup=numbered a.log old
+#   moves a.log to old/a.log
+#   keeps the old old/a.log as old/a.log.~1~
+#   $ mv -u a.log b.log
+#   moves a.log to b.log
+#   overwrites 1 file (11 B): b.log
+#   $ mv -u b.log a.log
+#   a.log is not older, so -u leaves it alone
 #   $ mv -n a.log b.log
 #   b.log exists, so -n leaves it alone
 #   $ mv -i a.log b.log
 #   moves a.log to b.log
 #   overwrites 1 file (11 B): b.log
 #   it will ask before overwriting
+#   $ mv -T a.log old
+#   old is a folder, so mv will refuse
+#   $ mv -- -odd new
+#   -odd does not exist
+#   $ mv link old
+#   moves link to old/link
 #   $ mv old old/sub
 #   old cannot go inside itself, so mv will refuse
 #   $ mv a.log nofolder/
@@ -1965,33 +2390,116 @@ cat > "$1/mv.bash" <<'END_OF_THIS_PART' || return
 #   nofile does not exist
 #   $ mv a.log a.log
 #   a.log and a.log are the same file
-#   $ mv -u a.log b.log
-#   no preview: -u is not covered yet
+#   $ mv *.txt old
+#   nothing matches *.txt
+#   $ mv src/../a.log a.log old
+#   moves a.log to old/a.log
+#   overwrites 1 file (2 B): old/a.log
+#   src/../a.log does not exist
 
-_owl_place() { # cp|mv : works out where each source lands
-  local verb=$1 n=${#args[@]} s bare t f d p dest real dir skip rec= keep= into= src keys=() real_src=() at=0 k here odd= asks= inter=; local -A seen=() copied=() gone=() above=() landed=()
-  (( n < 2 )) && { last=fail; return; }
-  dest=${args[n-1]}; src=("${args[@]:0:n-1}")
-  _owl_has '[rRa]' recursive && rec=1; _owl_has '' archive && rec=1; [[ -d $dest ]] && into=1
-  for f in "${flags[@]}"; do                                             # the last of -i and -n decides, and for mv also -f
+# mv, cp and install share what follows. It goes through the same questions in the same order as copy_internal() in coreutils.
+_owl_place() { # mv|cp|install : reads the options in flags, and works out where each source lands
+  local verb=$1 n=${#args[@]} s bare t f v w i dest base dir into= src keys=() real_src=() at=0 k here odd= asks= left= intree= bk
+  local exact= rec= deref= never= links= force= mode= inter= keep= newer= bak= end= hollow= tidy= anew= hard= sym= parents= strip= alone= follow= exch= nocopy= stay_on= release= tdir=()
+  local unasked=; [[ $verb == cp ]] && unasked=' without -r'
+  local -A seen=() copied=() gone=() above=() landed=() built=() highest=() device=()
+  for f in "${flags[@]}"; do
+    v=${f#*=}
     case $f in
-      --interactive) inter=1 keep= ;; --no-clobber) keep=1 inter= ;; --force) [[ $verb == mv ]] && inter= keep= ;; --*) ;;
-      *) f=${f//[!fin]/}; [[ $verb == cp ]] && f=${f//f/}; case ${f: -1} in i) inter=1 keep= ;; n) keep=1 inter= ;; f) inter= keep= ;; esac ;;
+      --interactive) inter=1 keep= ;; --no-clobber) keep=-n inter= ;; --force) if [[ $verb == mv ]]; then inter= keep=; else force=1; fi ;;
+      --recursive) rec=1 ;; --archive) rec=1 deref=never links=1 mode=1 ;; -d) deref=never links=1 ;;
+      --no-dereference) deref=never ;; --dereference) deref=always ;; -H) deref=named ;;
+      --link) hard=1 ;; --symbolic-link) sym=1 ;; --remove-destination) anew=1 ;; --attributes-only) hollow=1 ;;
+      --parents | --path) parents=1 ;; --strip-trailing-slashes) strip=1 ;; --one-file-system) stay_on=-xdev ;;
+      -p | --preserve) mode=1 ;;
+      --preserve=* | --no-preserve=*)
+        w=1; [[ $f == --no* ]] && w=
+        while :; do
+          _owl_pick "${f%%=*}" "${v%%,*}" mode timestamps ownership links context xattr all || return
+          case ${reply[0]} in
+            mode) mode=$w ;; links) links=$w ;; all) mode=$w links=$w ;;
+            context) [[ ! $w || -e /sys/fs/selinux/enforce ]] || { _owl_fails "this system has no SELinux, so $f will stop $verb"; return; } ;;
+          esac
+          [[ $v == *,* ]] || break; v=${v#*,}
+        done ;;
+      --update) newer=older ;;
+      --update=*) _owl_offers "$f" 'update[=' || return
+        if _owl_has '' interactive || _owl_has '' no-clobber || { [[ $verb == mv ]] && _owl_has '' force; }; then
+          _owl_release; [[ $release == *" 9."[34] ]] && { why="$cmd ${release##* } mixes up $f with -i, -n and -f"; return; }; fi
+        _owl_pick --update "$v" all none none-fail older || return
+        newer=${reply[0]}; [[ $newer == all ]] && newer=; [[ $newer == none-fail ]] && { _owl_offers "$f" none-fail || return; } ;;
+      --debug) _owl_offers "$f" "$f" || return ;;
+      --no-copy) nocopy=1; _owl_offers "$f" "$f" || return ;;
+      --exchange) exch=1; _owl_offers "$f" "$f" || return ;;
+      --keep-directory-symlink) follow=1; _owl_offers "$f" "$f" || return ;;
+      --sparse=*) _owl_pick --sparse "$v" auto always never || return ;;
+      --reflink) v=always ;;&
+      --reflink=*) _owl_pick --reflink "$v" auto always never || return; v=${reply[0]} ;;&
+      --reflink*) [[ $v == always ]] && { why="--reflink works only on some disks, and only cp can find out"; return; } ;;
+      --target-directory=*) (( ${#tdir[@]} )) && { _owl_fails "only one -t is allowed"; return; }; tdir=("$v") ;;
+      --no-target-directory) alone=1 ;;
     esac
   done
-  if [[ ! $into && ( ${#src[@]} -gt 1 || $dest == */ ) ]]; then
-    if [[ ${#src[@]} -eq 1 && -d ${src[0]} && ! -L ${src[0]} && ( $verb == mv || $rec ) ]]; then dest=${dest%/}; else _owl_fails "$dest is not a folder, so $verb will refuse"; return; fi
+  _owl_backups || return
+  [[ $hard && $sym ]] && { _owl_fails "-l and -s do not go together"; return; }
+  [[ $newer == none* && ! $keep ]] && keep=--update=$newer newer=
+  [[ $keep ]] && newer=
+  [[ $bak && ( $keep || $exch ) ]] && { why="a backup with ${keep:---exchange} ends differently in different versions of $verb"; return; }
+  if [[ $verb == install ]]; then anew=1 deref=always; elif [[ $verb == mv ]]; then rec=1 deref=never
+  elif [[ ! $deref ]]; then deref=always; [[ $rec && ! $hard ]] && deref=never; fi
+  (( n > ! ${#tdir[@]} )) || { last=fail; return; }
+  src=("${args[@]}")
+  if [[ $alone ]]; then
+    (( ${#tdir[@]} )) && { _owl_fails "-t and -T do not go together"; return; }
+    (( n == 2 )) || { _owl_fails "$verb -T takes two names"; return; }
   fi
-  if [[ ! $into && $dest == */* && ! -d ${dest%/*}/ ]]; then _owl_fails "there is no folder ${dest%/*}, so $verb will refuse"; return; fi
-  if (( ${#src[@]} > 1 )); then _owl_once "${src[@]}" "$dest/." || return; real_src=("${keys[@]}"); here=$(builtin pwd -P); fi
+  if (( ${#tdir[@]} )); then
+    dest=${tdir[0]} into=1; [[ $dest && -d $dest ]] || [[ $lead && $dest && ! -e $dest && ! -L $dest ]] || { _owl_fails "${dest:-an empty name} is not a folder, so $verb will refuse"; return; }
+  else
+    dest=${args[n-1]}; src=("${args[@]:0:n-1}"); [[ -d $dest && ! $alone ]] && into=1
+  fi
+  if [[ $strip && ! ( $verb == mv && ${#src[@]} -eq 1 && ${#tdir[@]} -eq 0 && ! $alone ) ]]; then   # mv with two names tries before it strips
+    for i in "${!src[@]}"; do s=${src[i]}; s=${s%"${s##*[!/]}"}; src[i]=${s:-${src[i]:0:1}}; done
+    if [[ $verb == mv && $alone && $dest == *[!/]*/ ]]; then _owl_release; [[ $release == *" "[1-8].* ]] || dest=${dest%"${dest##*[!/]}"}; fi  # before 9.0 only the source
+  fi
+  [[ $parents && ! $into ]] && { _owl_fails "--parents needs a folder to copy into"; return; }
+  if [[ ! $into && ( ${#src[@]} -gt 1 || $dest == */ || ! $dest ) ]]; then
+    if [[ $verb == mv && $bak$exch && $dest == *[!/]*/ ]]; then            # the slash counts only once the old one has been moved aside
+      s=; [[ -d ${src[0]} && ! -L ${src[0]%"${src[0]##*[!/]}"} ]] && s=1; f=${dest%"${dest##*[!/]}"}
+      [[ $bak && ! $s && -d $f && ! -L $f || $s && -e $f && ! -d $f ]] && { why="$dest ends with a slash, and only one of the two is a folder"; return; }
+    fi
+    if [[ ${#src[@]} -eq 1 && $dest == *[!/]* && ! -L ${dest%"${dest##*[!/]}"} ]] && [[ -d $dest || -d ${src[0]} && ! -L ${src[0]} && $rec ]]; then dest=${dest%"${dest##*[!/]}"}
+    elif [[ -d $dest && $alone && $newer$keep ]]; then why="$dest is a link to a folder, which is not covered yet with $verb -T and -u or -n"; return
+    else _owl_fails "${dest:-an empty name} is not a folder, so $verb will refuse"; return; fi
+  fi
+  if [[ ! $into && ! $lead && $dest == */* && ! -d ${dest%/*}/ ]]; then _owl_fails "there is no folder ${dest%/*}, so $verb will refuse"; return; fi
+  if [[ $lead ]]; then                                                   # install -D makes them even when the file is missing
+    if [[ $into ]]; then _owl_folders "$dest" || return; elif [[ $dest == */* ]]; then _owl_folders "${dest%/*}" || return; fi
+  fi
+  if (( ${#src[@]} > 1 )); then
+    _owl_once "${src[@]}" "$dest/." || return; real_src=("${keys[@]}"); here=$(builtin pwd -P)
+    [[ $bak$parents$hard$sym$exch$newer$hollow || $anew && $verb == cp || $deref == named || $rec && $deref == always ]] && ! _owl_apart && return
+  fi
   for s in "${src[@]}"; do
-    k=${real_src[at++]}
+    k=${real_src[at++]} base=
+    if [[ $parents && $s == */* ]]; then                                   # cp makes these folders first, whatever comes of the file
+      [[ /$s/ == */../* ]] && { why="--parents with .. is not covered yet"; return; }
+      _owl_tidy "$s"; f=${s%"${s##*[!/]}"}; [[ $f == */* ]] && f=${f%/*} || f=
+      while [[ $f && ! -d $f ]]; do [[ $f == */* ]] && f=${f%/*} || f=; done      # as far as they are there
+      _owl_tidy "$f"; _owl_folders "${dest%/}${tidy:+/$tidy}" || { [[ $why ]] && return; continue; }
+    fi
     if [[ ! -e $s && ! -L $s ]]; then
       f=$k; while [[ $f == */* ]]; do [[ ${landed[$f]} ]] && { why="$s may be there by then"; return; }; f=${f%/*}; done
       _owl_missing "$s"; continue
     fi
-    bare=${s%"${s##*[!/]}"}                                              # without slashes at the end
-    [[ $bare == . || $bare == .. || $bare == */. || $bare == */.. ]] && { why="copying or moving $s is not covered yet"; return; }
+    bare=${s%"${s##*[!/]}"}; [[ $bare ]] || { why="copying or moving $s is not covered yet"; return; }      # without slashes at the end
+    case $bare in
+      . | .. | */. | */..)
+        if [[ $verb == mv ]]; then f=${dest%"${dest##*[!/]}"}${into:+/${bare##*/}}; [[ $inter && $bak && $s -ef $f && $bare != "$f" ]] && { why="$s and $f are the same folder, and it is unclear if mv asks"; return; }; [[ $inter && ( -e $f || -L $f ) && ! $keep && ! $s -ef $f ]] && { asks=1; (( ${#src[@]} > 1 )) && { why="$s may be gone by then"; return; }; }; if [[ $keep && ( $into || -e $dest || -L $dest ) ]]; then _owl_leaves "$dest"; else _owl_fails "mv cannot move $s"; fi; continue; fi
+        [[ $rec ]] || { _owl_fails "$s is a folder, so $verb skips it$unasked"; continue; }
+        [[ $parents || ${#src[@]} -gt 1 ]] && { why="$s together with other names or --parents is not covered yet"; return; } ;;
+      *) base=${bare##*/} ;;
+    esac
     if [[ $k ]]; then                                                    # the names before this one have been moved or copied by now
       [[ $odd ]] && ! _owl_plain "$s" "$k" && { why="$s goes through a link or .., and what comes before it may be gone by then"; return; }
       [[ ${above[$k]} ]] && { why="$s overlaps with something that moves first"; return; }
@@ -2000,94 +2508,327 @@ _owl_place() { # cp|mv : works out where each source lands
         [[ ${landed[$f]} ]] && { why="$s is inside ${landed[$f]}, which changes first"; return; }
       done
     fi
-    t=$dest; if [[ $into ]]; then t=${dest%/}/${bare##*/}; fi
-    dir=; [[ -d $s && ! -L $bare ]] && dir=1
-    if [[ $verb == cp && ! $rec && -d $s ]] && { [[ $dir || $s == */ ]] || ! _owl_has d; }; then
-      _owl_fails "$s is a folder, so cp skips it without -r"; continue
-    fi
-    if [[ $verb == cp && ! -e $s && ! $rec ]] && ! _owl_has d; then _owl_fails "$s is a broken link, so cp cannot copy it"; continue; fi
+    if [[ $parents ]]; then _owl_tidy "$s"; t=${dest%/}/$tidy; else t=$dest; [[ $into ]] && t=${dest%/}/$base; fi
+    dir=; [[ -d $s && ! ( -L $s && ( $deref == never || ! $rec ) ) ]] && dir=1
+    if [[ $verb != mv && -d $s && ! $rec && ! ( -L $s && $deref == never ) ]]; then _owl_fails "$s is a folder, so $verb skips it${unasked}"; continue; fi
     if [[ ${seen[$t]} ]]; then                                           # an earlier name already landed here
       f=${seen[$t]}; _owl_once "$s" "$f" || return
-      if (( ${#reply[@]} == 1 )); then
-        p=${s%/*} d=${f%/*}; p=${p%"${p##*[!/]}"} d=${d%"${d##*[!/]}"}      # link//x is behind the link too
-        [[ $verb == cp && ! $dir && $s != "$f" && ( $s == */* && -L $p || $f == */* && -L $d ) ]] && { why="$s is $f again, through a link"; return; }
+      if (( ${#reply[@]} == 1 )) && [[ $verb != install ]]; then
+        v=${s%/*} w=${f%/*}; v=${v%"${v##*[!/]}"} w=${w%"${w##*[!/]}"}      # link//x is behind the link too
+        [[ $verb == cp && $s != "$f" && -L $bare && ( $s == */ || $f == */ ) ]] && { why="$s is $f again, once as a link and once as what it leads to"; return; }
+        [[ $verb == cp && ! $dir && $s != "$f" && ( $s == */* && -L $v || $f == */* && -L $w ) ]] && { why="$s is $f again, through a link"; return; }
         if [[ $verb == cp ]]; then note+=("$s comes up twice, so cp copies it once"); else _owl_fails "$s has moved already, so mv cannot find it"; fi
-      elif [[ $keep && ( $verb == mv || ! $dir ) ]]; then _owl_leaves "$t exists by then"
+      elif [[ $compare && ! $dir ]]; then why="$s and $f would both become $t, and what -C does then is not covered yet"; return
+      elif [[ $keep && ( $verb == mv || ! $dir ) ]]; then _owl_leaves "$t" "by then"
       elif [[ $dir && -d $f && ! -L $f ]]; then why="two folders would both become $t"; return
       else [[ $inter && ( $verb == mv || ! $dir ) ]] && asks=1; _owl_fails "two sources share the name ${t##*/}, so $verb will refuse the second"; fi
       continue
     fi
-    if [[ -e $t && $s -ef $t ]]; then
-      if [[ $keep && ! ( $verb == cp && $dir && -L $t ) ]]; then
-        [[ $verb == cp && $dir && $n -gt 2 ]] && { why="copying $s onto itself is not covered yet"; return; }
-        _owl_leaves "$t exists"; continue
-      fi
-      _owl_same || { [[ $why ]] && return; [[ $inter && $verb == mv && $s == */ && -L $bare ]] && asks=1; _owl_fails "$s and $t are the same file"; continue; }
-    fi
-    if [[ $verb == mv && ! $keep && ! -e $s && -L $t ]]; then              # a broken link, which -ef knows nothing about
-      _owl_once "$s" "$t" || return
-      (( ${#reply[@]} == 1 )) && { _owl_fails "$s and $t are the same file"; continue; }
-    fi
-    [[ $inter && ( -e $t || -L $t ) && ( $verb == mv || ! $dir ) ]] && asks=1
-    if [[ $dir ]]; then
-      real=$(realpath -m -- "$s"); p="a file"; [[ -L $t ]] && p="a link"
-      if [[ "$(realpath -m -- "$t")/" == "$real"/* && ! -L $t ]]; then
-        [[ $verb == cp ]] && { why="this copies a folder into itself"; return; }
-        [[ $verb == mv ]] && { _owl_fails "$s cannot go inside itself, so mv will refuse"; continue; }
-      fi
-      if [[ $verb == cp ]]; then
-        [[ -L $t || -e $t && ! -d $t ]] && { _owl_fails "$t is $p, so cp will refuse"; continue; }
-        p=$s skip=; [[ $p == -* ]] && p=./$p; _owl_under "$p"
-        for f in "${found[@]}"; do
-          [[ $skip && $f == "$skip"/* ]] && continue
-          d=${f#"$p"}; d=${d#"${d%%[!/]*}"}
-          if [[ $d && ${kind[$f]} == d && ${copied[$real/$d]} ]]; then       # cp copies a folder it was given by name only once
-            _owl_fails "$f was already copied to ${copied[$real/$d]}, so cp refuses to copy it again"; skip=$f; continue
-          fi
-          [[ -r $f || -L $f ]] || { why="you may not read $f"; return; }
-          d=${t%/}/$d; d=${d%/}
-          if [[ ${kind[$f]} == d ]]; then
-            if [[ ! -e $d ]]; then make+=("$d"); kind[$d]=d; elif [[ ! -d $d ]]; then why="a file is in the way of a folder"; return; fi
-          elif [[ -d $d && ! -L $d ]]; then why="a folder is in the way of a file"; return
-          elif [[ -L $d ]]; then why="$d is a link"; return
-          elif [[ -e $d ]]; then [[ $inter ]] && asks=1; [[ $keep ]] || over+=("$d")
-          else make+=("$d"); fi
-        done
-        copied[$real]=$t
-      else
-        [[ $keep && ( -e $t || -L $t ) ]] && { _owl_leaves "$t exists"; continue; }
-        [[ -L $t || -e $t && ! -d $t ]] && { _owl_fails "$t is $p, so mv will refuse to replace it with a folder"; continue; }
-        [[ -e $t ]] && ! _owl_empty "$t" && { _owl_fails "$t already exists and is not empty, so mv will refuse"; continue; }
-        moved+=("$s" "$t")
-      fi
-    elif [[ $s == */ ]]; then why="$s is a link with a slash at the end"; return
-    elif [[ $keep && ( -e $t || -L $t ) ]]; then _owl_leaves "$t exists"; continue
-    elif [[ -d $t && ! -L $t ]]; then _owl_fails "$t is a folder, so $verb will refuse"; continue
-    elif [[ -e $t || -L $t ]]; then
-      if [[ $verb == mv ]]; then over+=("$t"); moved+=("$s" "$t")
-      elif [[ -L $t && ( ! -e $t || -L $s ) ]]; then why="$t is a link"; return
-      elif [[ -L $t && ! $root && ! -w $t ]] && _owl_has f force; then     # cp -f can't open the file behind the link, so it deletes the link
-        note+=("$t is a link to a file you may not change, so -f replaces the link"); over+=("$t")
-      else p=$t; [[ -L $t ]] && { note+=("$t is a link, so the file it points to changes"); p=$(realpath -- "$t"); p=${p#"$PWD"/}; }; over+=("$p"); fi
-    elif [[ $verb == mv ]]; then moved+=("$s" "$t")
-    else make+=("$t"); fi
-    [[ $verb == cp && ! -d $s && ! -r $s && ! -L $s ]] && { why="you may not read $s"; return; }
+    if [[ $verb == mv ]]; then _owl_shift "$s" "$t"; else _owl_put "$s" "$t"; fi || { [[ $why ]] && return; continue; }
     seen[$t]=$s
-    [[ $k ]] && landed[${real_src[n-1]}/${bare##*/}]=$t
+    [[ $k ]] && landed[${real_src[-1]}/$base]=$t
     if [[ $k && $verb == mv ]]; then
       [[ $dir || -L $bare ]] && odd=1
-      for f in "$k" "${real_src[n-1]}/${bare##*/}"; do gone[$f]=1; while [[ $f == */* ]]; do f=${f%/*}; above[${f:-/}]=1; done; done
+      for f in "$k" "${real_src[-1]}/$base"; do gone[$f]=1; while [[ $f == */* ]]; do f=${f%/*}; above[${f:-/}]=1; done; done
     fi
   done
+  (( left > 1 )) && note+=("$(( left - 1 )) more files stay as they are")
   [[ $asks ]] && note+=("it will ask before overwriting")
 }
-_owl_leaves() { note+=("$1, so -n leaves it alone"); [[ $last == fail ]] || last=maybe; }    # coreutils 9.2 to 9.4 call this an error
-_owl_same() { # s and t lead to the same file: does mv or cp go on anyway? It can, when one of them is only a link to it
-  _owl_once "$s" "$t" && (( ${#reply[@]} == 2 )) || return
-  if [[ $verb == cp ]]; then [[ -L $s && -L $t ]] && { [[ $rec ]] || _owl_has d; }
-  else [[ -L $t || -L $bare && ! -d $t && "$(realpath -- "$s")" != "$(realpath -- "$t")" ]]; fi
+_owl_tidy() { # path : without /, // and . where they say nothing, into tidy
+  local p rest=$1/; tidy=
+  while [[ $rest ]]; do p=${rest%%/*} rest=${rest#*/}; [[ $p && $p != . ]] && tidy+=${tidy:+/}$p; done
+  return 0
 }
-_owl_mv() { needs=folder; _owl_words "$@" && _owl_only fivn '--force|--interactive|--verbose|--no-clobber' 'btTuSZ' && _owl_place mv; }
+_owl_apart() { # have the sources nothing to do with each other, nor with where they land? Then each can be judged on its own
+  local i p; local -A at=()
+  for i in "${!src[@]}"; do
+    p=${src[i]%"${src[i]##*[!/]}"}; [[ $parents ]] || p=${p##*/}
+    for p in "${real_src[i]}" "${real_src[-1]}/$p" ${bak:+"${real_src[-1]}/$p$end"}; do [[ ${at[/$p]} ]] && break 2; at[/$p]=1; done
+    p=
+  done
+  [[ $p ]] || for i in "${!at[@]}"; do p=$i; while [[ $p == /*/* ]]; do p=${p%/*}; [[ ${at[$p]} ]] && break 2; done; p=; done
+  [[ $p ]] || return 0
+  why="names that have to do with each other are not covered yet with these options"; return 1
+}
+_owl_leaves() { # path [by then] : it stays as it is
+  local w=", so $keep leaves it alone"
+  if [[ $keep == *fail ]]; then _owl_fails "$1 exists${2:+ $2}, so $verb refuses it"; return; fi
+  (( intree && left++ )) || if [[ $newer ]]; then note+=("$1 is not older, so -u leaves it alone"); else note+=("$1 exists${2:+ $2}$w"); fi
+  [[ $keep != -n || $last == fail ]] || last=maybe                         # coreutils 9.2 to 9.4 call this an error
+}
+_owl_older() { # source target : is the target older, so that -u goes on? Two links are compared as links, not as what they lead to
+  local a b
+  if [[ ( -L $1 && $never ) || ( -L $2 && $lst ) ]] || [[ $mode && $1 -nt $2 && ! $exact ]] && ! _owl_exact "$2"; then
+    a=-L b=-L; [[ $never ]] && a=; [[ $lst ]] && b=
+    a=$(stat $a -c %.9Y -- "$1" 2>/dev/null) b=$(stat $b -c %.9Y -- "$2" 2>/dev/null)
+    [[ $mode && $b == *.000000000 ]] && (( ${a%.*} - ${b%.*} < 3 && ${a%.*} >= ${b%.*} )) && [[ $a != *.000000000 ]] && { why="the disk of $2 may keep less exact times, and then it is not older"; return 1; }
+    (( 10#${a/.} > 10#${b/.} ))
+  else [[ $1 -nt $2 ]]; fi
+}
+_owl_exact() { # path : does its disk keep times exactly? One look is enough
+  [[ $mode && ! ( -L $1 && $lst ) && ! $link ]] || return
+  [[ $(stat -f -c %T -- "$1") == @(ext2/ext3|xfs|btrfs|tmpfs|overlayfs|zfs|f2fs) ]] && exact=1
+}
+_owl_folders() { # path : makes the folders on the way to it that are missing, and the last one too
+  local p=$1 todo=()
+  while [[ $p && ! -e $p && ! ${built[$p]} ]]; do
+    [[ -L $p ]] && { _owl_fails "$p is a broken link, so $verb cannot make that folder"; return 1; }
+    todo=("$p" "${todo[@]}"); [[ $p == */* ]] || break; p=${p%/*}; p=${p%"${p##*[!/]}"}
+  done
+  [[ $p && -e $p && ! -d $p ]] && { _owl_fails "$p is not a folder, so $verb will refuse"; return 1; }
+  for p in "${todo[@]}"; do [[ ${p##*/} == @(.|..) ]] && { why="$1 goes through . or .. in a folder that is not there yet"; return 1; }; make+=("$p"); kind[$p]=d; built[$p]=1; done
+  return 0
+}
+
+# Backups: bak is simple, numbered, existing or nothing, and end is what a simple one adds to the name.
+_owl_backups() {
+  local f v= on= given_end=
+  for f in "${flags[@]}"; do
+    case $f in --backup) on=1 ;; --backup=*) on=1 v=${f#*=} ;; --suffix=*) on=1 given_end=1 end=${f#*=} ;; esac
+  done
+  [[ $on ]] || return 0
+  highest=()
+  [[ $v ]] || { _owl_environment VERSION_CONTROL || return; v=${reply[0]}; }
+  [[ $given_end ]] || { _owl_environment SIMPLE_BACKUP_SUFFIX || return; end=${reply[0]}; }
+  [[ $end && $end != */* ]] || end='~'
+  if [[ $v ]]; then _owl_pick --backup "$v" 'none|off' 'simple|never' 'existing|nil' 'numbered|t' || return; bak=${reply[0]#none}
+  else bak=existing; fi
+}
+_owl_backup_name() { # path : the name its old version gets, into bk
+  local p=${1%"${1##*[!/]}"} b d=./ f m; b=${p##*/}; [[ $p == */* ]] && d=${p%/*}/
+  if [[ $bak != simple && ! ${highest[$d]} ]]; then                         # one look at each folder is enough
+    highest[$d]=1
+    while IFS= read -r -d '' f; do
+      [[ $f =~ ^(.*)\.~([1-9][0-9]*)~$ ]] || continue; b=$d${BASH_REMATCH[1]} f=${BASH_REMATCH[2]}
+      (( ${#f} > 17 )) && { why="the numbers of the backups of $b are too long"; return 1; }
+      (( f > ${highest[$b]:-0} )) && highest[$b]=$f
+    done < <(find "${d/#-/./-}" -mindepth 1 -maxdepth 1 -name '*.~[1-9]*~' -printf '%f\0' 2>/dev/null)
+  fi
+  m=${highest[$d${p##*/}]:-0}; [[ $bak == simple ]] && m=0
+  if (( m )) || [[ $bak == numbered ]]; then bk=$p.~$(( m + 1 ))~; else bk=$p$end; fi
+  f=${bk##*/}; (( ${#f} > 60 )) && (( $(LC_ALL=C; printf %s "${#f}") > 255 )) && { why="the name of the backup may be too long"; return 1; }
+  return 0
+}
+_owl_loses_rights() { # Linux takes the setuid and setgid bits away from a file that an ordinary user writes to, and a new file doesn't have them
+  local p dropped=0 drops=
+  for p in "${over[@]:n[1]}"; do [[ -u $p || -g $p ]] && [[ -f $p && ( -u $p || -x $p ) ]] && { (( dropped++ )) || drops=${p#./}; }; done
+  (( dropped )) && _owl_load chmod && _owl_dropped; return 0
+}
+_owl_release() { [[ $release ]] || read -r release < <(LC_ALL=C command "$cmd" --version 2>/dev/null); } # only for bugs that --help can't know
+_owl_backup() { # path : it gets a new name, and what had that name is gone
+  _owl_backup_name "$1" || return
+  if [[ $bak == simple && $into && $cmd != ln && ! $dest -ef . ]]; then     # a bug that came with 9.1 and went with 9.2
+    _owl_release; [[ $release == *" 9.1" ]] && { why="$cmd 9.1 has a bug: it puts $bk into the folder you are in"; return 1; }
+  fi
+  [[ ! -L $1 && ! -L $bk && $1 -ef $bk ]] && { why="$1 and $bk are one file with two names"; return 1; }
+  if [[ -d $bk && ! -L $bk ]]; then
+    [[ -d $1 && ! -L $1 ]] && _owl_empty "$bk" || { _owl_fails "$bk is a folder that is in the way of the backup, so $verb will refuse"; return 1; }
+  elif [[ -e $bk || -L $bk ]]; then
+    [[ -d $1 && ! -L $1 ]] && { _owl_fails "$bk is in the way of the backup, so $verb will refuse"; return 1; }
+    over+=("$bk"); swap[$bk]=1
+  fi
+  back+=("$1" "$bk")
+}
+_owl_risky() { # is the source itself the file that the backup would replace?
+  [[ $bak != numbered && $s == *"${t##*/}$end" && ${s##*/} == "${t##*/}$end" && $s -ef $t$end ]] || return
+  _owl_fails "the backup of $t would destroy $s, so $verb will refuse"
+}
+
+_owl_shift() { # source target : mv of one thing
+  local s=$1 t=$2 bare=${1%"${1##*[!/]}"} there= dir= td= p lst=1 never=1
+  [[ -d $s && ! -L $bare ]] && dir=1
+  [[ -e $t || -L $t ]] && there=1; [[ -d $t && ! -L $t ]] && td=1
+  if [[ $there ]]; then
+    [[ $keep ]] && { _owl_leaves "$t"; return 1; }
+    _owl_same_move || { [[ $why ]] && return 1; [[ $inter && $s == */ && -L $bare ]] && asks=1; _owl_fails "$s and $t are the same file"; return 1; }
+    [[ $s == */ && -L $bare ]] && { why="$s is a link with a slash at the end"; return 1; }
+    if [[ $newer && ! $dir ]]; then _owl_older "$s" "$t" || { [[ $why ]] || _owl_leaves "$t"; return 1; }; fi
+    [[ $inter ]] && asks=1
+  fi
+  [[ $s == */ && -L $bare ]] && { why="$s is a link with a slash at the end"; return 1; }
+  [[ $exch && ! $there ]] && { _owl_fails "$t does not exist, so there is nothing to exchange"; return 1; }
+  if [[ $dir && $there && ! $td && ! $bak$exch ]]; then p="a file"; [[ -L $t ]] && p="a link"; _owl_fails "$t is $p, so mv will refuse to replace it with a folder"; return 1; fi
+  [[ ! $dir && $td && ! $bak$exch ]] && { _owl_fails "$t is a folder, so mv will refuse"; return 1; }
+  if [[ $there && $bak ]] && _owl_risky; then return 1; fi
+  if [[ $dir && ( ! -L $t || ! $there ) ]]; then
+    p=$(realpath -m -- "$s"); [[ "$(realpath -m -- "$t")/" == "$p"/* ]] && { _owl_fails "$s cannot go inside itself, so mv will refuse"; return 1; }
+  fi
+  if [[ $exch && $td ]]; then p=$(realpath -m -- "$t"); [[ "$(realpath -m -- "$bare")/" == "$p"/* ]] && { _owl_fails "$s is inside $t, so they cannot change places"; return 1; }; fi
+  [[ $bak && $td && "$(realpath -m -- "$bare")/" == "$(realpath -m -- "$t")"/* ]] && { why="$s is inside $t, and some versions of mv move that aside and then stop"; return 1; }
+  [[ $dir && $td && ! $bak$exch ]] && ! _owl_empty "$t" && { _owl_fails "$t already exists and is not empty, so mv will refuse"; return 1; }
+  if [[ $nocopy || $exch ]]; then
+    p=.; [[ $t == */* ]] && p=${t%/*}/
+    [[ "$(stat -c '%d %m' -- "$bare")" == "$(stat -c '%d %m' -- "$p")" ]] || { _owl_fails "$t is on another disk, so mv will refuse"; return 1; }
+  fi
+  if [[ $exch ]]; then moved+=("$s" "$t" "$t" "$s"); return 0; fi
+  if [[ $there && $bak ]]; then _owl_backup "$t" || return; elif [[ $there && ! $td ]]; then over+=("$t"); fi
+  moved+=("$s" "$t")
+}
+_owl_same_move() { # do s and t lead to the same file, and mv stops because of it? It goes on when one of them is only a link to it
+  [[ $s -ef $t ]] || { [[ -L $bare && -L $t ]] || return 0; }
+  _owl_once "$s" "$t" || return
+  (( ${#reply[@]} == 2 )) || return
+  if [[ -L $bare && -L $t ]]; then [[ $bak || "$(stat -c %d:%i -- "$bare")" != "$(stat -c %d:%i -- "$t")" ]]
+  else [[ $bak || -L $t || -L $bare && ! -d $t && "$(realpath -- "$s")" != "$(realpath -- "$t")" ]]; fi
+}
+
+_owl_put() { # source target [inside] : cp or install of one thing. inside is set for what is in a folder that was named
+  local s=$1 t=$2 inside=$3 never= link= dir= lst= there= td= new= p d f skip= real
+  [[ $deref == never || ( $deref == named && $inside ) ]] && never=1
+  [[ -L $s && $never ]] && link=1
+  [[ $link || -e $s ]] || { _owl_fails "$s is a broken link, so $verb cannot copy it"; return 1; }
+  [[ ! $link && -d $s ]] && dir=1
+  [[ $link || ( $dir && ! $follow ) || ( $rec && ! $dir && ! -f $s ) || $hard$sym$bak$anew ]] && lst=1
+  if [[ -e $t || ( $lst && -L $t ) ]]; then there=1
+  elif [[ -L $t ]]; then
+    [[ $force ]] && { why="$t is a broken link"; return 1; }
+    _owl_fails "$t is a broken link, so $verb will not write through it"; return 1
+  fi
+  [[ -d $t && ! ( $lst && -L $t ) ]] && td=1
+  if [[ $force && $bak && ! $into && $s == "$t" && -f $t ]]; then _owl_backup_name "$t" || return; _owl_allow_copy "$s" "$bk"; return; fi
+  if [[ $compare && $there ]]; then
+    _owl_identical "$s" "$t" && { note+=("$t is like $s already, so -C leaves it alone"); return 1; }
+    [[ $why ]] && return 1
+  fi
+  if [[ $there ]]; then
+    if [[ $keep && ! $dir ]]; then _owl_leaves "$t"; return 1; fi
+    if [[ $keep && $s -ef $t && ! -L $t ]]; then
+      (( ${#src[@]} > 1 )) && { why="copying $s onto itself is not covered yet"; return 1; }
+      _owl_leaves "$t"; return 1
+    fi
+    [[ $keep ]] || _owl_same_copy || { [[ $why || $? == 2 ]] && { [[ $why ]] || note+=("$t is $s already"); return 1; }; _owl_fails "$s and $t are the same file"; return 1; }
+    if [[ $newer && ! $dir ]]; then _owl_older "$s" "$t" || { [[ $why ]] || _owl_leaves "$t"; return 1; }; fi
+    [[ $inter && ! $dir ]] && asks=1
+    if [[ $dir && ! $td && ! $bak ]]; then p="a file"; [[ -L $t ]] && p="a link"; _owl_fails "$t is $p, so $verb will refuse"; return 1; fi
+    [[ ! $dir && $td ]] && { _owl_fails "$t is a folder, so $verb will refuse"; return 1; }
+    [[ $dir && ! $td ]] && { why="putting a folder in the place of a file ends differently in different versions of $verb"; return 1; }
+    if [[ $bak && ! $td ]]; then _owl_risky && return 1; new=1
+    elif [[ ! $td ]] && [[ $anew || ( ! $hollow && ( $link || $lst && $rec && ! -f $s && $never ) ) ]]; then new=1
+    elif [[ $links && ! $hollow && ! $td && ! $sym$hard ]]; then p=.; [[ $t == */* ]] && p=${t%/*}/
+      [[ ! -w $t || ! -w $p ]] && (( $(stat -L -c %h -- "$t") > 1 )) && new=1; fi
+  fi
+  if [[ $dir ]]; then _owl_tree; return; fi
+  if [[ $sym ]]; then
+    p=.; [[ $t == */* ]] && p=${t%/*}/
+    if [[ $s != /* && ! $p -ef . ]]; then
+      [[ $anew && $there && ! $bak ]] && del+=("$t")
+      (( $(stat -c %h -- "$s") > 1 && ${links:-0} && ( ${#src[@]} > 1 || ${#dir} ) )) && { why="$s has a second name, and what cp -s does with both is not covered yet"; return 1; }
+      _owl_fails "-s makes links to a relative name only in this folder, so cp will refuse"; return 1
+    fi
+  elif [[ $hard ]]; then
+    p=.; [[ $t == */* ]] && p=${t%/*}/
+    _owl_linkable "$s" "$p" "$never" || return
+  fi
+  if [[ $sym$hard ]]; then
+    [[ $there && ! $new && ! $force ]] && [[ $sym || ! $inter ]] && { _owl_fails "$t exists, and -${sym:+s}${hard:+l} does not replace it without -f"; return 1; }
+    new=1
+  elif [[ ! $link ]]; then
+    [[ -p $s || -S $s ]] && { why="$s is not a normal file"; return 1; }
+    [[ $rec && ! -f $s && ! $copy_contents ]] && { why="$s is a device"; return 1; }
+    [[ -r $s || $root ]] || { why="you may not read $s"; return 1; }
+    if [[ $there && ! $new ]]; then
+      [[ -c $t ]] && return 0
+      [[ -b $t ]] && warn+=("this writes over the disk $t itself")
+      [[ -p $t || -S $t ]] && { why="$t is not a normal file"; return 1; }
+      if [[ $force && ! $root && ! -w $t ]]; then                            # cp can't open it, so it deletes it
+        [[ -L $t ]] && note+=("$t is a link to a file you may not change, so -f replaces the link")
+        new=1
+      elif [[ -L $t ]]; then note+=("$t is a link, so the file it points to changes"); t=$(realpath -- "$t"); t=${t#"$PWD"/}; fi
+      if [[ $hollow && ! $new ]]; then
+        if [[ $mode ]] && [[ $(stat -L -c %a -- "$s") != $(stat -L -c %a -- "$t") ]]; then chg+=("$t"); what="permissions on"; fi
+        note+=("$t keeps its text, because of --attributes-only"); return 0
+      fi
+    fi
+  fi
+  [[ $sym$link && ( ! $there || $bak ) ]] && kind[$t]=l
+  if [[ ! $there ]]; then make+=("$t")
+  elif [[ $bak ]]; then _owl_backup "$t" || return; make+=("$t")
+  else over+=("$t"); [[ $new ]] && swap[$t]=1; fi
+  return 0
+}
+_owl_allow_copy() { # cp -b -f with one name twice copies the file to the name of its backup
+  if [[ -d $2 ]]; then _owl_fails "$2 is a folder, so cp will refuse"; return 1; fi
+  [[ -L $2 || $hard$sym ]] && { why="$2 is not covered yet as a backup"; return 1; }
+  [[ -r $1 ]] || { why="you may not read $1"; return 1; }
+  if [[ -e $2 ]]; then over+=("$2"); else make+=("$2"); fi
+}
+_owl_linkable() { # file folder never : may a second name for the file be made there?
+  local a b u f=$1; [[ $3 || ! -L $1 ]] || f=$(realpath -- "$1")
+  b=$2; while [[ ! -d $b && $b == */* ]]; do b=${b%/*}; done; [[ -d ${b:-/} ]] || b=.
+  [[ $mounted ]] || { _owl_load rm && _owl_mounts && mounted=" ${mounts[*]} "; }
+  a=.; [[ $f == */* ]] && a=${f%/*}/
+  for u in "$a" "${b:-/}"; do [[ ${device[$u]} ]] || device[$u]=$(stat -L -c %d -- "$u"); done     # files of one folder are on one disk
+  a=${device[$a]} b=${device[${b:-/}]}
+  if [[ $mounted == *"/${f##*/} "* ]]; then a=$(stat -c %d -- "$f"); fi                          # unless one is attached by itself
+  if [[ -L $f ]]; then u=$(stat -c %u -- "$f"); elif [[ -O $f ]]; then u=$EUID; else u=; fi
+  [[ $a == "$b" ]] || { _owl_anew_fails "$1 is on another disk, so it cannot get a second name there"; return 1; }
+  if (( EUID )) && [[ ! $root && $u != "$EUID" ]]; then
+    [[ -L $f || ! ( -f $f && -r $f && -w $f ) || -u $f || ( -g $f && -x $f ) ]] && { why="$1 belongs to someone else, and Linux may not let you link to it"; return 1; }
+  fi
+  return 0
+}
+_owl_anew_fails() { if [[ $anew && $there && ! $bak ]]; then why=$1; else _owl_fails "$1"; fi; }
+_owl_same_copy() { # 0: cp goes on, 1: it stops, because s and t are the same file, 2: there is nothing left to do
+  local sl= tl= one=; [[ -L $s ]] && sl=1; [[ -L $t ]] && tl=1
+  [[ $s -ef $t || ( $sl && $tl ) ]] || return 0
+  _owl_once "$s" "$t" || return 1; (( ${#reply[@]} == 1 )) && one=1
+  if [[ ! $link && ! $s -ef $t ]]; then return 0; fi
+  [[ $hard && ( ! $tl && ! $link || $link && $one ) ]] && return 2
+  [[ $link && $tl ]] && return ${one:-0}
+  if [[ $lst && $tl ]]; then [[ $one ]] && { why="$s would be replaced by itself"; return 1; }; return 0; fi
+  if [[ $bak ]]; then [[ ! $one && ( ! $sl || $link ) ]]; return; fi
+  [[ $anew && ! $sl && ! $one && ! $dir ]] && return 0
+  [[ $hard && $link ]] && return 2
+  return 1
+}
+_owl_tree() { # a folder with everything in it. s, t and the rest come from _owl_put
+  local walk= x plain= intree=1
+  real=$(realpath -m -- "$s"); p=$(realpath -m -- "$t")
+  if [[ "$p/" == "$real"/* && ! ( -L $t && ! $td ) ]]; then why="this copies a folder into itself"; return 1; fi
+  [[ $never || ( $deref == named && ! $inside ) ]] || walk=-L
+  if [[ $td && $real/ == "${p%/}"/* ]]; then x=${real#"${p%/}"/}; [[ -e $s/${x%%/*} || -L $s/${x%%/*} ]] && { why="$s has something in it that lands on the way to $s"; return 1; }; fi
+  p=$s; [[ $p == -* ]] && p=./$p
+  if [[ $walk ]]; then
+    [[ $(find -L "${p/#-/./-}" -xtype l -type d -print -quit 2>/dev/null) ]] && { why="$s has links to other folders in it"; return 1; }
+  elif [[ -L ${p%"${p##*[!/]}"} ]]; then p=${p%"${p##*[!/]}"}/; fi            # find goes into the folder behind a link only with a slash
+  _owl_under "$p"
+  [[ $hard ]] && { f=.; [[ $t == */* ]] && f=${t%/*}/; [[ $(stat -c %d -- "$p") == $(stat -c %d -- "$f") ]] || { why="$s is on another disk, so its files cannot get a second name there"; return 1; }; }
+  if [[ $new && $there ]]; then _owl_backup "$t" || return; there= td=; fi
+  [[ $keep$bak$sym$hard$anew$hollow || $newer && $mode ]] || plain=1
+  if [[ $newer && $mode && ! $keep$bak$sym$hard$anew$hollow && -d $t ]] && _owl_exact "$t/"; then plain=1; fi
+  for f in "${found[@]}"; do
+    [[ $skip && $f == "$skip"/* ]] && continue
+    d=${f#"$p"}; d=${d#"${d%%[!/]*}"} x=${kind[$f]}
+    if [[ $d && $x == d && ${copied[$real/$d]} ]]; then                     # cp copies a folder it was given by name only once
+      _owl_fails "$f was already copied to ${copied[$real/$d]}, so cp refuses to copy it again"; skip=$f; continue
+    fi
+    [[ $d ]] && d=${t%/}/$d || d=$t
+    if [[ $x == d ]]; then
+      [[ -r $f && -x $f || $root ]] || { why="you may not read $f"; return 1; }
+      if [[ ! $there || ! -e $d && ! -L $d ]]; then make+=("$d"); kind[$d]=d
+      elif [[ ! -d $d || ( -L $d && ! $follow && $d != "$t" ) ]]; then _owl_fails "$d is in the way of a folder, so $verb leaves that out"; skip=$f; fi
+    elif [[ $plain && $x == f && -f $d && ! -L $d && ! $f -ef $d && ( ! $links || -w ${d%/*} ) ]] && [[ -w $d && ( -r $f || $root ) ]]; then
+      if [[ $newer && ! $f -nt $d ]]; then _owl_leaves "$d"; else over+=("$d") asks=${inter:-$asks}; fi      # the same as _owl_put, only faster
+    elif [[ $x == f && $sym$hard && ! -e $d && ! -L $d ]] && { [[ $sym && $f == /* ]] || [[ $hard && -O $f ]]; }; then
+      make+=("$d"); [[ $sym ]] && kind[$d]=l
+    elif [[ $x == [fl] && ! $sym$hard && ( ! $there || ! -e $d && ! -L $d ) ]]; then    # nothing is in the way
+      if [[ $x == l && $walk ]]; then _owl_fails "$f is a broken link, so $verb cannot copy it"; continue; fi
+      if [[ $x == l ]]; then kind[$d]=l; elif [[ ! -r $f && ! $root ]]; then why="you may not read $f"; return 1; fi
+      make+=("$d")
+    else
+      [[ $x == l && $sym && ! $never && ! -e $f ]] || [[ $x == [fl] ]] || { why="$f is not a normal file"; return 1; }
+      _owl_put "$f" "$d" 1 || { [[ $why ]] && return 1; }
+    fi
+  done
+  copied[$real]=$t
+  return 0
+}
+_owl_mv() {
+  needs=folder; local lead= compare= copy_contents= mounted= mounts=()
+  _owl_getopt 'b/backup:: f/force i/interactive n/no-clobber S:/suffix: t:/target-directory: T/no-target-directory u/update:: v/verbose Z/context
+    /debug /exchange /no-copy /strip-trailing-slashes' "$@" && _owl_place mv
+}
 _owl_mv_allowed() {
   local p d i
   for (( i = n[4]; i < ${#moved[@]}; i += 2 )); do                       # a folder that changes place must itself be writable
@@ -2129,9 +2870,9 @@ cat > "$1/rm.bash" <<'END_OF_THIS_PART' || return
 # rm: deletes files and folders
 # kind: 1
 # options: -f, -i, -I, -r, -R, -d, -v, --force, --recursive, --interactive, --interactive=always, --interactive=once,
-#     --interactive=never, --dir, --verbose, --one-file-system, --preserve-root, --no-preserve-root
-# declined: --interactive=no, --recurs
-# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir -p old/empty; echo x > 'my file'
+#     --interactive=never, --interactive=no, --recurs, --dir, --verbose, --one-file-system, --preserve-root, --preserve-root=all, --no-preserve-root
+# declined: none
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir -p old/empty; echo x > 'my file'; ln -s old link
 # examples:
 #   $ rm a.log
 #   deletes 1 file (10 B): a.log
@@ -2158,22 +2899,42 @@ cat > "$1/rm.bash" <<'END_OF_THIS_PART' || return
 #   $nothing is empty here
 #   this is your entire system
 #   rm refuses to delete / itself
+#   $ rm -- -odd
+#   -odd does not exist
+#   $ rm -r old b.log
+#   deletes 1 file and 2 folders (11 B): old  old/empty  b.log
+#   $ rm link
+#   deletes 1 file (3 B): link
+#   $ rm -r link/
+#   deletes 1 folder: link/empty
+#   link is a link: with a slash at the end, rm empties its folder and keeps the link
+#   $ rm old/../a.log
+#   deletes 1 file (10 B): old/../a.log
+#   $ rm *.log
+#   deletes 2 files (21 B): a.log  b.log
+#   $ rm -r .
+#   rm refuses to delete .
 #   $ rm $(ls)
 #   no preview: $(ls) is only known once it runs
 
 _owl_rm() {
-  _owl_words "$@" && _owl_only fiIrRdv '--force|--recursive|--interactive|--dir|--verbose|--one-file-system|--preserve-root|--no-preserve-root' || return
-  local p l here odd= lap= rec= stay= sys=() todo=() ask= force= at=0 keys=(); local -A gone=() dirs=()
+  _owl_getopt 'd/dir f/force i/ I/ /interactive:: /one-file-system /no-preserve-root /preserve-root:: rR/recursive v/verbose' "$@" || return
+  local apart= mounts=() p l here odd= lap= rec= stay= sys=() todo=() ask= force= at=0 keys=() late=() real=(); local -A gone=() dirs=()
   _owl_has '[rR]' recursive && rec=1
   for p in "${flags[@]}"; do                                             # the last of -f, -i and -I decides
     case $p in
-      --interactive | --interactive=always) ask=all force= ;; --interactive=once) ask=once force= ;; --interactive=never) ask=never ;;
-      --interactive=*) why="$p is not covered yet"; return ;; --force) ask= force=1 ;; --*) ;;
-      *) p=${p//[!fiI]/}; case ${p: -1} in f) ask= force=1 ;; i) ask=all force= ;; I) ask=once force= ;; esac ;;
+      -i | --interactive) ask=all force= ;; -I) ask=once force= ;; --force) ask= force=1 ;;
+      --interactive=*)
+        _owl_pick --interactive "${p#*=}" 'never|no|none' once 'always|yes' || return
+        case ${reply[0]} in never) ask=never ;; once) ask=once force= ;; *) ask=all force= ;; esac ;;
+      --preserve-root=*) [[ ${p#*=} == all ]] || { _owl_fails "rm stops with an error: --preserve-root can only be 'all'"; return; }; apart=1 ;;
+      --no-preserve-root) [[ "$*" == *--no-preserve-root* ]] || { _owl_fails "rm wants --no-preserve-root written out in full"; return; } ;;
     esac
   done
   (( ${#args[@]} )) || [[ $force ]] || last=fail
+  here=$(builtin pwd -P)
   for p in "${args[@]}"; do
+    [[ $force && -d $p && ${todo[0]} ]] && late+=("$p")
     if [[ $p =~ ^/+$ ]]; then
       warn+=("this is your entire system")
       if [[ ! $rec ]]; then _owl_fails "$p is a folder, so rm skips it without -r"
@@ -2183,7 +2944,7 @@ _owl_rm() {
     fi
     l=${p%"${p##*[!/]}"}
     [[ -d $p && ! $rec && $force && ( $l == @(.|*/.) || ( $p == */ && -L $l ) ) ]] && _owl_has d dir && { why="$p with -d and -f ends differently in different versions of rm"; return; }
-    [[ -e $p && $force && $l == *[!./]*/@(.|..) ]] && for l in "${todo[@]}"; do [[ -d $l && ! -L $l ]] && { why="$p may be gone by then, and rm refuses it only if it is still there"; return; }; done
+    [[ -e $p && $force && $l == *[!./]*/@(.|..) ]] && for l in "${todo[@]}"; do [[ -d $l ]] && { why="$p may be gone by then, and rm refuses it only if it is still there"; return; }; done
     [[ -e $p ]] && case ${p%"${p##*[!/]}"} in . | .. | */. | */..) _owl_fails "rm refuses to delete $p"; continue ;; esac
     if [[ -d $p && ! -L $p ]]; then                                      # link/ too: rm empties its folder and keeps the link
       if [[ $rec ]]; then
@@ -2195,6 +2956,12 @@ _owl_rm() {
     elif [[ -e $p || -L $p ]]; then todo+=("$p")
     elif [[ ! $force ]]; then _owl_missing "$p"; fi
   done
+  if [[ ! $rec && ${late[0]} ]]; then                                    # rm -f link link/: the folder is refused only if it is still there
+    for l in "${todo[@]}"; do [[ -d $l || -L $l ]] && odd=1; done
+    [[ $odd ]] && { _owl_real "${late[@]}"; for p in "${!late[@]}"; do
+      _owl_plain "${late[p]}" "${real[p]}" || { why="${late[p]} goes through a link or .., and what comes before it may be gone by then"; return; }; done; }
+    odd=
+  fi
   for p in "${todo[@]}"; do l=${p%"${p##*[!/]}"}; [[ $p == */ && -L $l ]] && stay=$l; done
   [[ $stay ]] && (( ${#args[@]} > 1 )) && { why="$stay is a link with a slash at the end, next to other names"; return; }
   [[ $rec ]] || flat=1; _owl_under "${todo[@]}"; flat=
@@ -2205,7 +2972,7 @@ _owl_rm() {
   elif (( ${#todo[@]} > 1 )); then
     _owl_once "${todo[@]}" || return
     local -A all=(); (( ${#reply[@]} < ${#todo[@]} )) && lap=1; for p in "${keys[@]}"; do all[${p:-/}]=1; done; [[ ${all[/]} ]] && lap=1
-    at=0; gone=() here=$(builtin pwd -P); for p in "${keys[@]}"; do      # deleted already, so rm reports an error
+    at=0; gone=(); for p in "${keys[@]}"; do      # deleted already, so rm reports an error
       l=${todo[at++]}; [[ $odd ]] && ! _owl_plain "$l" "$p" && { why="$l goes through a link or .., and what comes before it may be gone by then"; return; }
       [[ -d ${todo[at-1]} || -L ${todo[at-1]} ]] && odd=1
       [[ ${gone[/]} && ! $force ]] && last=fail
@@ -2216,13 +2983,45 @@ _owl_rm() {
     done
     [[ $lap ]] && { _owl_once "${found[@]}" || return; found=("${reply[@]}"); }
   fi
-  del+=("${found[@]}")
   (( ${#sys[@]} )) && warn+=("includes top-level system folders: ${sys[*]:0:6}")
+  [[ $rec ]] && (( ${#todo[@]} )) && { _owl_mounts; (( ${#mounts[@]} )) && { _owl_rm_mounts || return; }; }
+  del+=("${found[@]}")
   p=                                                                     # questions come first: only three notes fit on screen
   if [[ $ask == once ]]; then [[ $rec || ${#args[@]} -gt 3 ]] && (( ${#args[@]} )) && p="it will ask once before deleting" asks=1
   elif [[ $ask == all ]] && (( ${#todo[@]} )); then p="it will ask before deleting"; fi
   [[ $p ]] && note=("${note[@]:0:n[6]}" "$p" "${note[@]:n[6]}")
+  [[ $names ]] && _owl_has d dir && { why="more than 1500 names are too many to check with -d"; return; }
+  [[ $names ]] && { more=1 last=maybe; note+=("these are more than 1500 names, and only the first ones were looked at"); }
   [[ $force || $ask == @(all|never) ]] || asks=${asks:-0}                   # then it still asks about read-only files
+}
+_owl_mounts() { # where disks and other folders are attached, into mounts
+  local p
+  while read -r _ _ _ _ p _; do [[ $p != / ]] && { printf -v p %b "$p"; mounts+=("$p"); }; done < /proc/self/mountinfo
+} 2>/dev/null
+_owl_rm_mounts() { # rm empties a folder where a disk is attached, but the folder itself stays, and so do the ones around it
+  local i m p q f dev left=() held=() lost=() more_than_one; local -A stays=()
+  _owl_once "${todo[@]}" || return
+  for i in "${!todo[@]}"; do
+    p=${todo[i]%"${todo[i]##*[!/]}"}; [[ -d ${todo[i]} && ! -L $p && ${todo[i]} =~ [^/] ]] || continue
+    for m in "${mounts[@]}"; do
+      [[ $m == "${keys[i]}" || $m == "${keys[i]}"/* ]] || continue
+      [[ $apart ]] && { why="--preserve-root=all with attached disks is not covered yet"; return 1; }
+      q=$p${m#"${keys[i]}"}; last=fail held+=("$q")
+      if _owl_has '' one-file-system && [[ $q != "$p" && $(stat -c %d -- "$q") != $(stat -c %d -- "$p") ]]; then
+        for f in "${found[@]}"; do [[ $f == "$q"/* ]] && stays[$f]=1; done
+      elif [[ $q != "$p" ]]; then lost+=("$q"); fi
+      while stays[$q]=1; [[ $q != "$p" ]]; do q=${q%/*}; done
+      stays[${todo[i]}]=1
+    done
+  done
+  (( ${#stays[@]} )) || return 0
+  (( ${#lost[@]} )) && { _owl_list "${lost[@]}"; warn+=("what is on the disk${more_than_one:+s} attached at $f goes too"); }
+  _owl_list "${held[@]}"; if [[ $more_than_one ]]; then note+=("disks or folders are attached at $f, so these stay"); else note+=("$f is where a disk or folder is attached, so it stays"); fi
+  for f in "${found[@]}"; do [[ ${stays[$f]} ]] || left+=("$f"); done; found=("${left[@]}")
+}
+_owl_list() { # names : the first three and how many more, into f. The caller's more_than_one says if there are several
+  local p l=(); local -A once=(); for p in "$@"; do [[ ${once[$p]} ]] || l+=("$p"); once[$p]=1; done
+  printf -v f '%s, ' "${l[@]:0:3}"; f=${f%, }; more_than_one=${l[1]:+1}; (( ${#l[@]} > 3 )) && f+=" and $(( ${#l[@]} - 3 )) more"; return 0
 }
 _owl_empties() { # folder : is it empty once the names in todo are gone? rm works through its names in order
   local q d same=()
@@ -2234,7 +3033,7 @@ _owl_empties() { # folder : is it empty once the names in todo are gone? rm work
   (( ${#same[@]} )) || { _owl_empty "$1"; return; }
   while IFS= read -r -d '' q; do
     for d in "${same[@]}"; do [[ ${gone[$d/$q]} ]] && continue 2; done; return 1
-  done < <(find "$1/" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null || printf '/\0')
+  done < <(find "${1/#-/./-}/" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null || printf '/\0')
 }
 _owl_rm_allowed() { # will rm ask about read-only files?
   local p d i ro=()
@@ -2253,6 +3052,73 @@ _owl_rm_allowed() { # will rm ask about read-only files?
   elif (( i )); then d="${ro[0]} and $i more are read-only, so rm will ask about each"; fi
   note=("${note[@]:0:n[6]+asks}" "$d" "${note[@]:n[6]+asks}")
 }
+END_OF_THIS_PART
+cat > "$1/rmdir.bash" <<'END_OF_THIS_PART' || return
+# rmdir: deletes empty folders
+# kind: 1
+# options: -p, -v, --ignore-fail-on-non-empty, --parents, --verbose
+# declined: --p
+# folder: mkdir -p empty a/b/c full 'my folder'; echo x > full/a.log; ln -s empty link
+# examples:
+#   $ rmdir empty
+#   deletes 1 folder: empty
+#   $ rmdir 'my folder'
+#   deletes 1 folder: my folder
+#   $ rmdir a/b/c a/b
+#   deletes 2 folders: a/b/c  a/b
+#   $ rmdir -p a/b/c
+#   deletes 3 folders: a/b/c  a/b  a
+#   $ rmdir a
+#   a is not empty, so rmdir refuses it
+#   $ rmdir full
+#   full is not empty, so rmdir refuses it
+#   $ rmdir --ignore-fail-on-non-empty full empty
+#   deletes 1 folder: empty
+#   full is not empty, so it stays
+#   $ rmdir full/a.log
+#   full/a.log is a file, so rmdir refuses it
+#   $ rmdir link
+#   link is a link, so rmdir refuses it
+#   $ rmdir nofolder
+#   nofolder does not exist
+#   $ rmdir empty/.
+#   rmdir cannot delete empty/.
+#   $ rmdir no*
+#   nothing matches no*
+
+_owl_rmdir() {
+  _owl_getopt '/ignore-fail-on-non-empty p/parents /path v/verbose' "$@" || return
+  local p l k here odd keep= parents= mounts=() keys=(); local -A gone=()
+  _owl_has '' ignore-fail-on-non-empty && keep=1
+  _owl_has '' parents || _owl_has '' path && parents=1
+  (( ${#args[@]} )) || { last=fail; return; }
+  _owl_load rm && _owl_mounts; here=$(builtin pwd -P)
+  for p in "${args[@]}"; do
+    while :; do
+      l=${p%"${p##*[!/]}"}; [[ $p == /* && ! $l ]] && { _owl_fails "rmdir cannot delete /"; break; }
+      [[ -e $p || -L $p ]] || { _owl_missing "$p"; break; }
+      [[ -L $l ]] && { _owl_fails "$l is a link, so rmdir refuses it"; break; }
+      [[ -d $p ]] || { _owl_fails "$p is a file, so rmdir refuses it"; break; }
+      case $l in . | */.) _owl_fails "rmdir cannot delete $p"; break ;; .. | */..) [[ $odd ]] && { why="$p may be gone by then"; return; }; _owl_rmdir_full "$p"; break ;; esac
+      _owl_once "$p" || return; k=${keys[0]}
+      [[ $odd ]] && ! _owl_plain "$p" "$k" && { why="$p goes through a link or .., and what comes before it may be gone by then"; return; }
+      [[ ${gone[$k]} ]] && { _owl_fails "$l is gone by then"; break; }
+      [[ " ${mounts[*]} " == *" $k "* ]] && { _owl_fails "$l is where a disk is attached, so rmdir cannot delete it"; break; }
+      [[ -r $p || $root ]] || { why="you may not look inside $l"; return; }
+      _owl_rmdir_left "$p" "$k" && { _owl_rmdir_full "$l"; break; }
+      gone[$k]=1 odd=1 del+=("$l") kind[$l]=d
+      [[ $parents && $l == */* ]] || break
+      p=${l%/*}; p=${p%"${p##*[!/]}"}; p=${p:-/}
+    done
+    [[ $why ]] && return
+  done
+}
+_owl_rmdir_left() { # folder key : is anything left in it, once the ones before are gone?
+  local f
+  while IFS= read -r -d '' f; do [[ ${gone[${2%/}/$f]} ]] || return 0; done < <(find "${1/#-/./-}/" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null)
+  return 1
+}
+_owl_rmdir_full() { if [[ $keep ]]; then note+=("$1 is not empty, so it stays"); else _owl_fails "$1 is not empty, so rmdir refuses it"; fi; }
 END_OF_THIS_PART
 cat > "$1/sed.bash" <<'END_OF_THIS_PART' || return
 # sed: changes text, and with -i the files themselves
@@ -2341,6 +3207,100 @@ _owl_sed() {
   (( ${#files[@]} > 60 )) && more=1
 }
 END_OF_THIS_PART
+cat > "$1/shred.bash" <<'END_OF_THIS_PART' || return
+# shred: overwrites files, so that nothing can bring back what was in them
+# kind: 1
+# options: -f, -n 1, -s 5, -u, -v, -x, -z, --exact, --force, --iterations=1, --random-source=/dev/urandom, --remove, --remove=wipe, --size=5, --verbose, --zero
+# declined: --random-source=b.log, -s 0x5
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; ln b.log same.log; mkdir old; ln -s a.log link; echo x > 'my file'; echo x > locked; chmod 400 locked
+# examples:
+#   $ shred a.log
+#   overwrites 1 file (10 B): a.log
+#   $ shred -u a.log
+#   deletes 1 file (10 B): a.log
+#   $ shred -u 'my file'
+#   deletes 1 file (2 B): my file
+#   $ shred b.log
+#   overwrites 1 file (11 B): b.log
+#   b.log has other names too, and what is in them is lost as well
+#   $ shred -n 0 a.log
+#   a.log stays as it is, because there is nothing to write
+#   $ shred link
+#   overwrites 1 file (10 B): a.log
+#   link is a link, so the file it points to is wiped
+#   $ shred -u link
+#   deletes 1 file (5 B): link
+#   overwrites 1 file (10 B): a.log
+#   link is a link, so the file it points to is wiped
+#   $ shred locked
+#   you may not write to locked
+#   $ shred -f locked
+#   overwrites 1 file (2 B): locked
+#   $ shred old
+#   old is a folder, so shred refuses it
+#   $ shred nofile
+#   nofile does not exist
+#   $ shred -u a.log a.log
+#   deletes 1 file (10 B): a.log
+#   a.log is gone by then
+#   $ shred *.txt
+#   nothing matches *.txt
+
+_owl_shred() {
+  _owl_getopt 'f/force n:/iterations: /random-source: /remove:: s:/size: u/ v/verbose x/exact z/zero' "$@" || return
+  local f v p t i passes=3 zero= bytes= remove= force= source= many=() real; local -A gone=() done=() names=()
+  needs=owner
+  for f in "${flags[@]}"; do
+    v=${f#*=}
+    case $f in
+      --force) force=1 ;; --zero) zero=1 ;; -u | --remove) remove=1 ;;
+      --iterations=*) [[ $v =~ ^[0-9]{1,9}$ ]] || { _owl_fails "shred -n needs a number"; return; }; passes=$(( 10#$v )) ;;
+      --remove=*) _owl_pick --remove "$v" unlink wipe wipesync || return; remove=1 ;;
+      --size=*) [[ $v =~ ^[1-9][0-9]{0,17}([cbBkKMGTPE]|[kKMGTPE]i?B)?$|^0$ ]] || { why="the size $v is not covered yet"; return; }; bytes=$v ;;
+      --random-source=*)
+        [[ $source && $source != "$v" ]] && { _owl_fails "only one --random-source is allowed"; return; }; source=$v ;;
+    esac
+  done
+  (( ${#args[@]} )) || { last=fail; return; }
+  if [[ $source && $source != /dev/@(urandom|random|zero) ]]; then
+    [[ -e $source ]] || { _owl_fails "$source does not exist"; return; }
+    why="$source may be too short"; return
+  fi
+  (( passes += ${zero:-0} ))
+  _owl_once "${args[@]}" || return; local full=("${keys[@]}") reals=() at=-1
+  readarray -d '' -t reals < <(realpath -mz -- "${args[@]}" 2>/dev/null)
+  (( ${#reals[@]} == ${#args[@]} )) || { why="these names could not be looked up"; return; }
+  while IFS=$'\t' read -r -d '' i v p; do names[$p]="$i $v"; done < <(find -L "${args[@]/#-/./-}" -maxdepth 0 -printf '%n\t%s\t%p\0' 2>/dev/null)
+  flat=1; _owl_under "${args[@]}"; flat=
+  for p in "${args[@]}"; do
+    (( at++ )); [[ $p == - ]] && { why="- means the output, and where that goes is not covered yet"; return; }
+    [[ -e $p ]] || { [[ -L $p ]] && _owl_fails "$p is a broken link, so shred cannot open it" || _owl_missing "$p"; continue; }
+    [[ -d $p ]] && { _owl_fails "$p is a folder, so shred refuses it"; continue; }
+    [[ -p $p || -S $p ]] && { _owl_fails "$p is not a normal file, so shred refuses it"; continue; }
+    [[ -c $p ]] && { why="$p is a device"; return; }
+    t=${full[at]} real=${reals[at]}
+    [[ ${gone[$t]} ]] && { _owl_fails "$p is gone by then"; continue; }
+    [[ $remove && ${gone[$real]} ]] || [[ ${gone[$real]} ]] && { why="$p leads to something that is gone by then"; return; }
+    if [[ ! -w $p && ! $root ]] && (( EUID )); then
+      [[ $force && -O $p ]] || { _owl_fails "you may not write to $p"; continue; }
+    fi
+    [[ -b $p ]] && warn+=("this wipes the whole disk $p")
+    f=$p; [[ $p == -* ]] && f=./$p; i=${names[$f]%% *} v=${names[$f]##* }
+    if (( passes )) && [[ ${bytes:-$v} != 0 || -b $p ]]; then
+      (( i > 1 )) && note+=("$p has other names too, and what is in them is lost as well")
+      if [[ ! $remove || -L $p ]] && [[ ! ${done[$real]} ]]; then f=$p; [[ -L $p ]] && { note+=("$p is a link, so the file it points to is wiped"); f=${real#"$PWD"/}; }; over+=("$f"); fi
+      done[$real]=1
+    elif [[ $remove && $v != 0 && ( -L $p || $i -gt 1 ) ]]; then why="$p has another name that would be emptied"; return
+    elif [[ ! $remove ]]; then note+=("$p stays as it is, because there is nothing to write"); fi
+    if [[ $remove ]]; then
+      del+=("$p"); gone[$t]=1
+    fi
+  done
+  (( ${#gone[@]} )) || return
+  many=("${over[@]:n[1]}"); over=("${over[@]:0:n[1]}")                     # what is deleted in the end is not overwritten too
+  for p in "${many[@]}"; do t=$p; [[ $p == /* ]] || t=$PWD/$p; [[ ${gone[$t]} ]] || over+=("$p"); done
+}
+END_OF_THIS_PART
 cat > "$1/tar.bash" <<'END_OF_THIS_PART' || return
 # tar: packs and unpacks archives. Asks the real tar with -t what is in an archive, and with /dev/null as the archive what it would pack
 # kind: 1
@@ -2370,7 +3330,7 @@ cat > "$1/tar.bash" <<'END_OF_THIS_PART' || return
 # declined: --same-owner, -F ./x.sh, --info-script=./x.sh, --new-volume-script=./x.sh, -L 9, --tape-length=9, -M, --multi-volume,
 #     --volno-file=x, -G, -g x, --incremental, --listed-incremental=x, -K a.log, --starting-file=a.log, -I ./x.sh, --to-command=./x.sh,
 #     --checkpoint-action=exec=./x.sh
-# folder: mkdir -p web/img old; echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; echo '<p>' > web/index.html; echo png > web/img/logo.png; tar cf a.tar a.log b.log; tar czf web.tgz web; echo '<h1>' > web/index.html; echo new > a.log; rm b.log; ln -s old link; echo 1 > 'my file'; echo 2 > -odd; mkdir -p shut/in; echo 1 > shut/in/f; tar cf shut.tar shut; echo 22 > shut/in/f; chmod 555 shut
+# folder: mkdir -p web/img old; echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; echo '<p>' > web/index.html; echo png > web/img/logo.png; tar cf a.tar a.log b.log; tar czf web.tgz web; echo '<h1>' > web/index.html; echo new > a.log; rm b.log; ln -s old link; echo 1 > 'my file'; echo 2 > -odd; mkdir -p shut/in; echo 1 > shut/in/f; tar cf shut.tar shut; echo 22 > shut/in/f; chmod 555 shut; echo v > v.log; cp v.log v.log.~1~; tar cf num.tar v.log.~1~ v.log; rm v.log.~1~
 # examples:
 #   $ tar -xf a.tar
 #   overwrites 1 file (4 B): a.log
@@ -2392,6 +3352,8 @@ cat > "$1/tar.bash" <<'END_OF_THIS_PART' || return
 #   $ tar xf a.tar --skip-old-files
 #   creates 1 file: b.log
 #   a.log exists, so tar leaves it alone
+#   $ tar xf num.tar --backup
+#   no preview: the archive has backups with numbers in it too, and what --backup does then is not covered yet
 #   $ tar xf a.tar --backup
 #   overwrites 1 file (4 B): a.log
 #   creates 2 files: a.log~  b.log
@@ -2793,6 +3755,7 @@ _owl_tar_there() { # may it change the archive f? 0: yes, 1: there is none, so i
 _owl_tar_aside() { # file : it gets another name before a new one takes its place. b becomes that name
   local x d=. y=0 z e; b=$1$suffix; [[ $1 == */* ]] && d=${1%/*}/
   if [[ $backup != simple ]]; then
+    [[ $job == x && "/${nm[*]}" == *.~[0-9]*~* ]] && { why="the archive has backups with numbers in it too, and what --backup does then is not covered yet"; return 1; }
     while IFS= read -r -d '' x; do
       [[ $x == "${1##*/}".~+([0-9])~ ]] || continue
       z=${x%\~} z=${z##*\~}; (( 10#$z > y )) && y=$(( 10#$z ))
@@ -3374,6 +4337,44 @@ _owl_truncate() {
   done
   (( ${#keep[@]} )) && { _owl_human $cut; chg+=("${keep[@]}") what="cuts $human off the end of"; _owl_mark; }
   (( dropped )) && _owl_dropped
+}
+END_OF_THIS_PART
+cat > "$1/unlink.bash" <<'END_OF_THIS_PART' || return
+# unlink: deletes one file
+# kind: 1
+# options: --help, --version
+# declined: none
+# folder: echo 'GET / 200' > a.log; echo x > b.log; mkdir old; ln -s old link; ln -s nowhere lost; echo x > 'my file'; echo x > ./-odd
+# examples:
+#   $ unlink a.log
+#   deletes 1 file (10 B): a.log
+#   $ unlink 'my file'
+#   deletes 1 file (2 B): my file
+#   $ unlink link
+#   deletes 1 file (3 B): link
+#   $ unlink lost
+#   deletes 1 file (7 B): lost
+#   $ unlink -- -odd
+#   deletes 1 file (2 B): -odd
+#   $ unlink old
+#   old is a folder, so unlink refuses it
+#   $ unlink a.log b.log
+#   unlink takes only one name
+#   $ unlink nofile
+#   nofile does not exist
+#   $ unlink link/
+#   link/ is a folder, so unlink refuses it
+#   $ unlink $(ls)
+#   no preview: $(ls) is only known once it runs
+
+_owl_unlink() {
+  _owl_getopt '' "$@" || return
+  local p=${args[0]}
+  (( ${#args[@]} )) || { last=fail; return; }
+  (( ${#args[@]} == 1 )) || { _owl_fails "unlink takes only one name"; return; }
+  if [[ ! -e $p && ! -L $p ]]; then _owl_missing "$p"
+  elif [[ -d $p && ! -L $p ]]; then _owl_fails "$p is a folder, so unlink refuses it"
+  else flat=1; _owl_under "$p"; flat=; del+=("$p"); fi
 }
 END_OF_THIS_PART
 }

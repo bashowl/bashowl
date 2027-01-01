@@ -6,18 +6,19 @@ Every command a standard Debian 13 installs, what kind of command it is, and whe
 
 | Kind | What it means | yes | partly | no |
 |---|---|---|---|---|
-| 1 | Changes things, and reading shows what | 0 | 17 | 235 |
+| 1 | Changes things, and reading shows what | 0 | 22 | 230 |
 | 2 | Can be asked to simulate | 0 | 0 | 5 |
 | 3 | Can be looked up | 0 | 3 | 49 |
 | 4 | Only reads, or changes only this shell | 368 | 0 | 0 |
 | 5 | Runs other code, or does what you decide inside it | 0 | 4 | 119 |
-| | **All 800** | **368** | **24** | **408** |
+| | **All 800** | **368** | **29** | **403** |
 
 <!-- end -->
 
 - **yes**: bashowl gives the right answer. For commands that change nothing (kind 4), that is showing nothing.
-- **partly**: there is a preview, but not for every option in the manual page. Most of the missing options are declined with a reason.
-  The wrong previews we know of are listed below.
+- **partly**: there is a preview, but not for every option in the manual page, or it isn't checked in every place yet. Most of the missing options are declined with a reason.
+  The wrong previews we know of are listed below. More than 1,500 names at once get "at least" from `rm` and "no preview" from `mv`, `cp`,
+  `install`, `ln`, `rmdir`, `unlink` and `shred`.
 - **no**: bashowl shows nothing at all. That is misleading, because silence should mean "this changes nothing". Fixing it is a box in
   [PLAN.md](../PLAN.md), version 0.2.
 
@@ -159,7 +160,7 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `continue` | bash (built in) | 4 | yes |  |
 | `corelist` | perl | 4 | yes |  |
 | `coresched` | util-linux-extra | 5 | no |  |
-| `cp` | coreutils | 1 | partly | -b, -H, -l, -L, -P, -s, -t, -u, -T and --parents are declined |
+| `cp` | coreutils | 1 | partly | every option; not yet checked in root's shell and behind sudo. --reflink, and several names that have to do with each other with some options, are declined |
 | `cpan` | perl | 5 | no |  |
 | `cpan5.40-x86_64-linux-gnu` | libperl5.40 | 5 | no |  |
 | `cpio` | cpio | 1 | no |  |
@@ -362,7 +363,7 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `infotocap` | ncurses-bin | 4 | yes |  |
 | `init` | systemd-sysv | 3 | no | the whole machine |
 | `insmod` | kmod | 3 | no |  |
-| `install` | coreutils | 1 | no |  |
+| `install` | coreutils | 1 | partly | every option; not yet checked in root's shell and behind sudo. -s on what isn't a program, --strip-program, -C with -p or with two files of one name, and -d with a mode that closes the way to a later name are declined |
 | `installkernel` | debianutils | 1 | no |  |
 | `instmodsh` | perl | 1 | no |  |
 | `invoke-rc.d` | init-system-helpers | 3 | no |  |
@@ -400,7 +401,7 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `link` | coreutils | 1 | no |  |
 | `linux32` | util-linux | 5 | no |  |
 | `linux64` | util-linux | 5 | no |  |
-| `ln` | coreutils | 1 | no |  |
+| `ln` | coreutils | 1 | partly | every option; not yet checked in root's shell and behind sudo |
 | `lnstat` | iproute2 | 4 | yes |  |
 | `local` | bash (built in) | 4 | yes |  |
 | `locale` | libc-bin | 4 | yes |  |
@@ -477,7 +478,7 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `mountpoint` | util-linux | 4 | yes |  |
 | `mt` | cpio | 1 | no |  |
 | `mt-gnu` | cpio | 1 | no |  |
-| `mv` | coreutils | 1 | partly | -b, -t, -u and -T are declined |
+| `mv` | coreutils | 1 | partly | every option; not yet checked in root's shell and behind sudo. Several names that have to do with each other are declined with -b and -u |
 | `namei` | util-linux | 4 | yes |  |
 | `nano` | nano | 5 | no | an editor: what changes is decided inside it |
 | `nawk` | mawk | 5 | no | print > file writes; system() runs code |
@@ -600,9 +601,9 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `return` | bash (built in) | 4 | yes |  |
 | `rev` | util-linux | 4 | yes |  |
 | `rgrep` | grep | 4 | yes |  |
-| `rm` | coreutils | 1 | partly | -r on a folder you may not read is declined, and so are shortened long options |
+| `rm` | coreutils | 1 | partly | every option; not yet checked in root's shell and behind sudo. -r on a folder you may not read is declined |
 | `rmail` | exim4-daemon-light * | 5 | no |  |
-| `rmdir` | coreutils | 1 | no |  |
+| `rmdir` | coreutils | 1 | partly | every option; not yet checked in root's shell and behind sudo |
 | `rmmod` | kmod | 3 | no |  |
 | `rmt` | tar | 5 | no |  |
 | `rmt-tar` | tar | 5 | no |  |
@@ -655,7 +656,7 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `shasum` | perl | 4 | yes |  |
 | `shift` | bash (built in) | 4 | yes |  |
 | `shopt` | bash (built in) | 4 | yes | changes only this shell |
-| `shred` | coreutils | 1 | no |  |
+| `shred` | coreutils | 1 | partly | every option; not yet checked in root's shell and behind sudo. --random-source with a normal file is declined |
 | `shuf` | coreutils | 1 | no | only -o writes a file |
 | `shutdown` | systemd-sysv | 3 | no | the whole machine |
 | `skill` | procps | 3 | no |  |
@@ -783,7 +784,7 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `uniq` | coreutils | 1 | no | a second name is the output file |
 | `unix_chkpwd` | libpam-modules-bin | 4 | yes |  |
 | `unix_update` | libpam-modules-bin | 1 | no |  |
-| `unlink` | coreutils | 1 | no |  |
+| `unlink` | coreutils | 1 | partly | every option; not yet checked in root's shell and behind sudo |
 | `unlzma` | xz-utils | 1 | no |  |
 | `unset` | bash (built in) | 4 | yes | changes only this shell |
 | `unshare` | util-linux | 5 | no |  |

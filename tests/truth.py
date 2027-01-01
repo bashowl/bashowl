@@ -95,6 +95,7 @@ GIT = (
     shutil.which('git')
     and not subprocess.run(INSIDE + ['sh', '-c', 'command -v git'], capture_output=True).returncode
 )
+VERSION = subprocess.run(INSIDE + ['cp', '--version'], capture_output=True, text=True).stdout.split('\n')[0].split(' ')[-1]
 if OURS and not GIT:
     sys.exit('This needs git, on this computer and in the image.')
 
@@ -128,6 +129,13 @@ S = [
 LOCKED = []
 
 
+def age(d, full):  # every file gets a time of its own, for -u. In a full folder a.log is the oldest, and the rest follow in the order of F and S
+    order = [f'{d}/{p}' for p in F + S]
+    for p in [os.path.join(w, n) for w, _, names in sorted(os.walk(d)) for n in sorted(names)]:
+        t = (order.index(p) if p in order else 99) if full else R.randrange(40)
+        os.utime(p, ns=((10**9 + t) * 10**9,) * 2, follow_symlinks=False)
+
+
 def tree(d, full=False):  # full: every file is there and nothing is locked, for the lines in KNOWN
     os.makedirs(d)
     for p in F + S:
@@ -155,6 +163,11 @@ def tree(d, full=False):  # full: every file is there and nothing is locked, for
             os.symlink('../' + p, f'{d}/other/{p}')
         os.symlink('nowhere', d + '/lost')  # links that lead nowhere
         os.symlink('no/where', d + '/other/lost')
+        os.makedirs(d + '/kept/draft.txt~')  # backups that are already there
+        for p in ('a.log', 'a.log~', 'b.log', 'b.log.~9~', 'b.log.~2~', 'draft.txt'):
+            with open(f'{d}/kept/{p}', 'w') as f:
+                f.write(f'kept {p}\n')
+        age(d, full)
         os.close(os.open(d + '/closed', os.O_CREAT, 0))
         return
     if R.random() < 0.3:
@@ -181,6 +194,11 @@ def tree(d, full=False):  # full: every file is there and nothing is locked, for
                 f.write(f'other {p}\n')
         os.symlink('../src', d + '/other/src')
         os.symlink('no/where', d + '/other/lost')
+    for p in ('a.log~', 'a.log.~1~', 'docs/a.log~', 'docs/a.log.~9~', 'src/a.log.x', 'build/b.log.~2~'):  # backups that are already there
+        if R.random() < 0.15 and os.path.isdir(os.path.dirname(f'{d}/{p}')):
+            with open(f'{d}/{p}', 'w') as f:
+                f.write(f'kept {R.randrange(10**6)}\n')
+    age(d, full)
 
 
 def snap(d):  # type, content, mode, owner, group and size of everything
@@ -352,7 +370,7 @@ def cmd():
     k, c = one_cmd()
     if k in EXACT and OURS and R.random() < 0.2 and not c.startswith('TMPDIR'):  # root may do more, and sees more
         c = 'sudo ' + c
-    if k in ('mv', 'cp', 'sed', 'tar', 'dd', 'rm', 'find', *EXACT) and R.random() < 0.25:  # does it end with an error?
+    if k in ('mv', 'cp', 'install', 'ln', 'sed', 'tar', 'dd', 'rm', 'rmdir', 'unlink', 'shred', 'find', *EXACT) and R.random() < 0.25:  # does it end with an error?
         c += R.choice([' && ', ' || ']) + 'echo hi > after'
     return k, c
 
@@ -410,24 +428,44 @@ EXACT = ('chmod', 'chown', 'chgrp', 'touch', 'mkdir', 'mktemp', 'mkfifo', 'mknod
 
 
 def one_cmd():
-    k = R.choice(
-        A.only.split(',') if A.only else
+    kinds = (
         ['mv'] * 3
         + ['cp'] * 3
+        + ['install', 'ln', 'ln']
         + ['sed'] * 3
         + ['chmod', 'chmod', 'chown', 'chown', 'chgrp', 'touch', 'touch', 'mkdir', 'mkdir', 'mktemp', 'mkfifo', 'mknod', 'truncate', 'truncate', 'tar', 'redir', 'redir', 'chain', 'two', 'two', 'dd', 'tee']
         + (['git'] * 2 if GIT else [])
-        + (['rm'] * 5 + ['find'] * 3 + (['clean'] if GIT else []) if A.removals else [])
+        + (['rm'] * 5 + ['rmdir', 'rmdir', 'unlink', 'shred', 'shred'] + ['find'] * 3 + (['clean'] if GIT else []) if A.removals else [])
     )
-    if k == 'mv':
-        often = ['-f', '-n', '-v', '-i', '--force', '--no-clobber', '--interactive', '--verbose']
-        to = R.choice([fl, dr, dr, dr] + new('new', 'new.txt', 'src/new.c', '$dir', 'nodir/x', 'new/', 'other', 'link', '.', 'link.txt'))()
-        return k, 'mv ' + mix(options(often, ['-u', '-b', '-t docs', '-T', '--backup=numbered', '-S .x']), names([1, 1, 1, 2]) + [to])
-    if k == 'cp':
-        often = ['-r', '-r', '-R', '-a', '-n', '-f', '-p', '-v', '-i', '-d', '--recursive', '--archive', '--no-clobber', '--force', '--preserve=mode']
-        to = R.choice([fl, dr, dr, dr] + new('new', 'new.txt', '$size', 'new/', 'other', 'link', '.', 'link.txt'))()
-        rare = ['-u', '-b', '-t docs', '-T', '--parents', '-l', '-s', '-L', '-P', '-H', '-x']
-        return k, 'cp ' + mix(options(often, rare), names([1, 1, 1, 2]) + [to])
+    k = R.choice([x for x in kinds if x in A.only.split(',')] if A.only else kinds)
+    if k in ('mv', 'cp', 'install', 'ln'):
+        keep = ['-b', '-b', '--backup', '--backup=numbered', '--backup=simple', '--backup=t', '-S .x', '--suffix=.x', '--backup=existing']
+        into = ['-t docs', '--target-directory=src', '-t other', '-tbuild', '-t link', '-t nodir', '-T', '-T', '--no-target-directory']
+        newer = ['-u', '-u', '--update', '--update=none', '--update=older', '--update=all', '--update=none-fail']
+        to = R.choice([fl, dr, dr, dr] + new('new', 'new.txt', 'src/new.c', '$dir', 'nodir/x', 'new/', 'other', 'link', '.', 'link.txt', 'a.log', 'lost'))()
+        if k == 'mv':
+            often = ['-f', '-n', '-v', '-i', '--force', '--no-clobber', '--interactive', '--verbose']
+            rare = keep + into + newer + ['--exchange', '--exchange', '--no-copy', '--debug', '--strip-trailing-slashes', '-Z']
+        elif k == 'cp':
+            often = ['-r', '-r', '-R', '-a', '-n', '-f', '-p', '-v', '-i', '-d', '--recursive', '--archive', '--no-clobber', '--force', '--preserve=mode']
+            rare = keep + into + newer + ['-r', '-l', '-s', '-L', '-P', '-H', '-x', '--parents', '--parents', '--remove-destination', '--attributes-only']
+            rare += ['--link', '--symbolic-link', '--dereference', '--no-preserve=mode', '--preserve=links,mode', '--sparse=never', '--reflink=auto', '--copy-contents']
+            rare += ['--strip-trailing-slashes', '--keep-directory-symlink', '--debug', '--one-file-system', '--preserve=all', '--path', '--reflink', '-Z']
+        elif k == 'install':
+            often = ['-v', '-p', '-c', '-C', '-D', '-D', '-d', '-d', '-m 644', '-m755', '--mode=u=rw', '-m 0600', '--compare', '--preserve-timestamps']
+            rare = keep + into + ['-s', '-o nobody', '-g nope', '--debug', '-Z', '--preserve-context', '-m 9', '--directory']
+            to = R.choice([to, 'new/deep/x', 'docs/new/x', 'new/deep'])
+        else:
+            often = ['-s', '-s', '-s', '-f', '-f', '-i', '-v', '-n', '-r', '-sr', '--symbolic', '--force', '--relative']
+            rare = keep + into + ['-L', '-P', '-d', '-F', '--logical', '--physical', '--no-dereference', '--directory']
+        words = names([1, 1, 1, 2])
+        if R.random() < 0.06:  # what is in a folder, instead of the folder
+            words = [R.choice(['src/.', 'docs/.', './src/.', 'link/.', '.', 'src/inc/..'])]
+        usual = R.random() < 0.5
+        opts = options(often, rare) + ([] if usual else options(rare))
+        if any(o.startswith(('-t', '--target')) for o in opts) and R.random() < 0.9:
+            return k, f'{k} ' + mix(opts, words)
+        return k, f'{k} ' + mix(opts, words if k == 'ln' and R.random() < 0.15 else words + [to])
     if k == 'sed':
         scripts = ['s/foo/bar/', 's/=/: /g', '2d', '/host/d', "'s/[0-9]+/N/'", 's/zzz/y/', "'$d'", "'s/a$/b/;s/`x`/y/'", '"s/host/$p/"', '1!d', '5q', "'s/o/0/gp'"]
         more = options(['-n', '-E', '-r', '-s', '-u', '--quiet', '--regexp-extended'], ['-z', '-l 5', '--posix', '--debug', '--follow-symlinks'])
@@ -568,6 +606,16 @@ def one_cmd():
         for o in options(['-maxdepth 1', '-mindepth 1', '-maxdepth 2', '-depth'], ['-xdev', '-daystart', '-noleaf']) if R.random() < 0.3 else []:
             l.insert(R.choice([0, 0, R.randint(0, len(l))]), o)
         return k, ' '.join(['find', *roots, *l])
+    if k == 'rmdir':
+        d = R.choice(['src/inc', 'build/tmp', 'docs/img', 'empty', 'empty/inside', 'other/docs', 'link', 'src', './empty/inside', 'docs/../empty', '-dir'])
+        words = R.choice([[d], [spell('empty'), d], [d, os.path.dirname(d) or d], ['empty', 'empty'], names([1, 2]), ['empty/.'], ['empty/inside', 'empty'], ['empty', 'empty/inside']])
+        return k, 'rmdir ' + mix(options(['-p', '-p', '--parents', '-v', '--ignore-fail-on-non-empty', '--ignore'], ['--path', '-x']), words)
+    if k == 'unlink':
+        return k, 'unlink ' + mix(options(['-f'], ['--help']) if R.random() < 0.05 else [], names([1]) if R.random() < 0.3 else [any_()])
+    if k == 'shred':
+        often = ['-u', '-u', '-f', '-v', '-z', '-x', '-n 1', '-n1', '--remove', '--force', '--zero']
+        rare = ['-n0', '-s 5', '-s0', '--size=2K', '--remove=unlink', '--remove=wipe', '--random-source=/dev/zero', '--random-source=nofile', '--iterations=x', '--exact']
+        return k, 'shred ' + mix(options(often, rare), names([1, 1, 2]))
     if k == 'clean':
         opts = options(['-f', '-f', '-d', '-x', '-X', '-q', '--force', '-ff'], ['-n', '-e x', '-i', '--dry-run'])
         c = 'git clean ' + mix(opts + ['-f'] * (R.random() < 0.7), R.choice([[], [], ['nest'], names([1, 1, 2])]))
@@ -581,12 +629,158 @@ def one_cmd():
     if R.random() < 0.06:  # a link with a slash at the end
         return k, 'rm ' + mix(options(['-r', '-r', '-f', '-d', '-i', '-I']), ['link' + R.choice(['/', '//'])] + [any_()] * (R.random() < 0.2))
     often = ['-r', '-r', '-R', '-f', '-f', '-d', '-v', '-i', '-I', '--recursive', '--force', '--dir', '--interactive=never', '--interactive=once']
-    return k, 'rm ' + mix(options(often, ['--one-file-system', '--verbose', '--preserve-root', '--interactive', '-x', '--rec']), names([1, 1, 1, 2, 3]))
+    return k, 'rm ' + mix(options(often, ['--one-file-system', '--verbose', '--preserve-root', '--preserve-root=all', '--interactive', '--interactive=no', '--interactive=yes', '-x', '--rec', '--no-p']), names([1, 1, 1, 2, 3]))
 
 
 # Mistakes we made once, and commands close to them. Every run tries these too, in a folder where all the files are there.
 KNOWN = {
+    'install': [
+        'install a.log new',
+        'install a.log b.log',
+        'install -m 644 a.log b.log docs',
+        'install a.log link.txt',
+        'install a.log a.log || cp a.log new.txt',
+        'install src docs || cp a.log new.txt',
+        'install src a.log docs || cp b.log new.txt',
+        'install nofile docs || cp a.log new.txt',
+        'install a.log src/a.log docs || cp b.log new.txt',
+        'install a.log ./a.log docs || cp b.log new.txt',
+        'install -b a.log b.log',
+        'install -bS .x a.log b.log docs',
+        'install -D a.log new/deep/x',
+        'install -Dt new/deep a.log b.log',
+        'install -D nofile new/deep/x || cp a.log new.txt',
+        'install -t new/deep a.log || cp a.log new.txt',
+        'install -D a.log src',
+        'install -T a.log docs || cp a.log new.txt',
+        'install -d new/deep src docs/new',
+        'install -d src a.log || cp a.log new.txt',
+        'install -dm 700 src src/inc',
+        'install -d -m700 src// link',
+        'install -d -m 711 .',
+        'install -d -m 600 docs link docs',
+        'install -d -m 700 link new',  # the folder changes, not the link
+        'install -d -T src docs new || cp a.log new.txt',
+        'install -d -s new || cp a.log new.txt',
+        'install -d -t docs new || cp a.log new.txt',
+        'install -d || cp a.log new.txt',
+        'install -m 9 a.log new || cp a.log new.txt',
+        'install -C a.log b.log',
+        'install -m u=rw,go=r a.log b.log',
+        'install -o nosuchuser a.log new || cp a.log new.txt',
+        'install -g nosuchgroup a.log new || cp a.log new.txt',
+        'install -o root a.log new || cp a.log new.txt',
+        'install lost new || cp a.log new.txt',
+        'install a.log lost',
+    ],
+    'ln': [
+        'ln -i -d -T src/. link || cp a.log new.txt',
+        'ln -fs link.txt notes.txt || cp a.log new.txt',
+        'ln -is link.txt notes.txt',
+        'ln -s -i -r ./lost lost',
+        'ln -sf src/ other',
+        'ln -sf a.log .//a.log src/a.log docs',
+        'ln a.log new',
+        'ln -s a.log new',
+        'ln -s a.log docs/new',
+        'ln -s ../a.log docs/new',
+        'ln -s ~+/a.log docs/new',
+        'ln -sr a.log docs/new',
+        'ln -sr src/inc docs',
+        'ln -s nofile new',
+        'ln nofile new || cp a.log new.txt',
+        'ln a.log b.log || cp a.log new.txt',
+        'ln -s a.log b.log || cp a.log new.txt',
+        'ln -f a.log b.log',
+        'ln -sf a.log b.log',
+        'ln -i a.log b.log',
+        'ln -si a.log b.log',
+        'ln -f b.log hard.log && cp a.log new.txt',
+        'ln -f a.log a.log || cp b.log new.txt',
+        'ln -sf a.log a.log || cp b.log new.txt',
+        'ln -sf a.log ./a.log || cp b.log new.txt',
+        'ln -sb a.log a.log',
+        'ln -sb a.log b.log',
+        'ln -b a.log b.log',
+        'ln -b a.log a.log || cp b.log new.txt',
+        'ln -s --backup=numbered a.log kept/b.log',
+        'ln -b -s notes.txt',
+        'ln -s src/main.c',
+        'ln src/main.c src/util.c',
+        'ln src/main.c',
+        'ln -s src',
+        'ln -s src link',
+        'ln -sf docs link',
+        'ln -sfn docs link',
+        'ln -snf docs link/',
+        'ln -sfT docs link',
+        'ln -sT a.log docs || cp a.log new.txt',
+        'ln -sfT a.log docs || cp a.log new.txt',
+        'ln -st docs ../a.log ../nofile ../b.log',
+        'ln -s a.log src/a.log docs || cp a.log new.txt',
+        'ln -sf a.log src/a.log docs',
+        'ln -f a.log src/a.log docs || cp a.log new.txt',
+        'ln -ris src link .',
+        'ln -n a.log b.log link || cp a.log new.txt',
+        'ln src new || cp a.log new.txt',
+        'ln -d src new || cp a.log new.txt',
+        'ln -r a.log new || cp a.log new.txt',
+        'ln -s a.log new/ || cp a.log new.txt',
+        'ln -s a.log nodir/x || cp a.log new.txt',
+        'ln -P link.txt new',
+        'ln -L link.txt new',
+        'ln -L lost new || cp a.log new.txt',
+        'ln -P lost new',
+        'ln a.log kept/a.log . -f || cp b.log new.txt',
+        'ln link.txt notes.txt || cp a.log new.txt',
+        'ln -f notes.txt link.txt',
+        'ln -f link.txt notes.txt',
+        'ln || cp a.log new.txt',
+    ],
     'mv': [
+        'mv -b a.log b.log',
+        'mv -b kept/a.log kept/b.log',
+        'mv -b b.log kept/a.log',
+        'mv --backup=numbered kept/draft.txt kept/b.log',
+        'mv -b --suffix=.x a.log b.log',
+        'mv --backup=simple kept/a.log~ kept/a.log || cp a.log new.txt',
+        'mv --backup=numbered kept/a.log~ kept/a.log',
+        'mv -b a.log kept/draft.txt',
+        'mv -bT src docs',
+        'mv -bT a.log docs',
+        'mv -b src/main.c b.log docs',
+        'mv -b b.log hard.log',
+        'mv -b a.log a.log',
+        'mv -b notes.txt link.txt',
+        'mv -u a.log b.log && cp a.log new.txt',
+        'mv -u b.log a.log',
+        'mv -u src/a.log docs/notes.txt .',
+        'mv -t docs a.log b.log',
+        'mv -t nodir a.log || cp a.log new.txt',
+        'mv a.log -tdocs',
+        'mv -T a.log docs || cp a.log new.txt',
+        'mv -T docs empty/inside',
+        'mv -t docs -T a.log || cp a.log new.txt',
+        'mv --strip-trailing-slashes link/ -t docs',
+        'mv --strip-trailing-slashes src/ new',
+        'mv --back=t a.log b.log',
+        'mv -S',
+        'mv --no-such a.log b.log || cp a.log new.txt',
+        'mv docs/. lost || cp a.log new.txt',
+        'mv -i src/. src',
+        'mv -i src/. docs',
+        'mv --update=none a.log b.log',
+        'mv --update=none-fail a.log b.log || cp b.log new.txt',
+        'mv --exchange a.log src',
+        'mv --exchange b.log new || cp a.log new.txt',
+        'mv --exchange src src/inc || cp a.log new.txt',
+        'mv -i docs/. lost || cp a.log new.txt',
+        'mv --strip-trailing-slashes -T a.log new.txt/',
+        'mv -i -T --backup=t src/inc/.. a.log',
+        'mv -i src/inc/.. src/inc || cp a.log new.txt',
+        'mv -T -u .env build/ && cp a.log new.txt',
+        'mv -T -n .env build/',
+        'mv -T .env build/ || cp a.log new.txt',
         'mv notes.txt link.txt && cp a.log new.txt',
         'mv link.txt notes.txt || cp a.log new.txt',
         'mv notes.txt src/../link.txt',
@@ -647,6 +841,81 @@ KNOWN = {
         'mv lost other && cp a.log new.txt',
     ],
     'cp': [
+        'cp -T -u .env build/ && cp a.log new.txt',
+        'cp -T .env build/ || cp a.log new.txt',
+        'cp -b a.log b.log',
+        'cp -b kept/a.log kept/b.log',
+        'cp -b b.log kept/a.log',
+        'cp -b a.log a.log || cp a.log new.txt',
+        'cp -bf a.log a.log',
+        'cp -bf kept/b.log kept/b.log',
+        'cp -b b.log hard.log',
+        'cp -b link.txt notes.txt || cp a.log new.txt',
+        'cp -b notes.txt link.txt',
+        'cp -rb other/build new',
+        'cp -rb docs other',
+        'cp -rb other/docs .',
+        'cp -u a.log b.log',
+        'cp -u b.log a.log',
+        'cp -ru docs other',
+        'cp -ru other/docs .',
+        'cp -au src/a.log docs/notes.txt .',
+        'cp -t docs a.log b.log',
+        'cp -rt other docs src',
+        'cp -T a.log new',
+        'cp -rT src docs',
+        'cp -T a.log docs || cp a.log new.txt',
+        'cp -rT docs link || cp a.log new.txt',
+        'cp -r src/. docs',
+        'cp -r src/. new',
+        'cp -r docs/. link',
+        'cp -a src/inc/.. docs',
+        'cp src/. docs || cp a.log new.txt',
+        'cp --parents src/inc/a.h docs',
+        'cp --parents src/a.log src/main.c docs/notes.txt other',
+        'cp --parents src/inc/nofile docs || cp a.log new.txt',
+        'cp --parents src/inc docs || cp a.log new.txt',
+        'cp -r --parents ./src//inc/ docs',
+        'cp -d --parents src/. src || cp a.log new.txt',
+        'cp --parents src/a.log new || cp a.log new.txt',
+        'cp --path src/a.log docs',
+        'cp --parents ~+/nofile other',
+        'cp -l a.log new',
+        'cp -l a.log b.log || cp a.log new.txt',
+        'cp -lf a.log b.log',
+        'cp -l b.log hard.log && cp a.log new.txt',
+        'cp -rl src new',
+        'cp -rl docs other',
+        'cp docs new -vr -l --link || cp a.log new.txt',
+        'cp -s a.log new',
+        'cp -s a.log docs/new || cp a.log new.txt',
+        'cp -s a.log b.log || cp a.log new.txt',
+        'cp -sf a.log b.log',
+        'cp -rs ~+/src new',
+        'cp -rs src new || cp a.log new.txt',
+        'cp -s ~+/a.log ~+/b.log docs',
+        'cp -ls a.log new || cp a.log new.txt',
+        'cp --remove-destination a.log b.log',
+        'cp --remove-destination notes.txt link.txt',
+        'cp --remove-destination a.log link.txt',
+        'cp --attributes-only a.log new',
+        'cp --attributes-only a.log b.log && cp a.log new.txt',
+        'cp -P link.txt new',
+        'cp -H link new || cp a.log new.txt',
+        'cp -rH link new',
+        'cp -rH link docs new',
+        'cp -x a.log b.log',
+        'cp --preserve=mode,li --no-preserve=all a.log b.log',
+        'cp --preserve=nothing a.log b.log || cp a.log new.txt',
+        'cp --sparse=sometimes a.log b.log || cp a.log new.txt',
+        'cp --reflink=auto a.log b.log',
+        'cp --update=none a.log b.log && cp a.log new.txt',
+        'cp --help a.log b.log && cp a.log new.txt',
+        'cp a.log lost || cp a.log new.txt',
+        'cp -P lost link.txt',
+        'cp -r lost link new || cp a.log new.txt',
+        'cp -r kept new && cp a.log new.txt',
+        'cp --suffix= -b a.log b.log',
         'cp -r docs/* docs src/',
         'cp -r docs docs/* src/ && cp a.log new.txt',
         'cp -a src/* src build',
@@ -692,6 +961,9 @@ KNOWN = {
         'cp -d link docs && cp a.log new.txt',
         'cp -r link new/ || cp a.log new.txt',
         'cp -r docs . || cp a.log new.txt',
+        'cp -a link.txt chain',
+        'cp -d chain link.txt',
+        'cp -r link other',
         'cp -n -f a.log b.log',
         'cp -i -n a.log b.log',
         'cp -n -i a.log b.log',
@@ -1026,6 +1298,64 @@ KNOWN_REMOVALS = {
         'sudo tar xf t.tar --numeric-owner',  # sudo is only in the containers
         'tar xf more.tar -C link --recursive-unlink',
     ],
+    'rmdir': [
+        'rmdir empty/inside',
+        'rmdir empty/inside empty',
+        'rmdir empty empty/inside || cp a.log new.txt',
+        'rmdir -p empty/inside',
+        'rmdir -p ./empty/inside || cp a.log new.txt',
+        'rmdir -p -- -dir/in',
+        'rmdir -p -- -dir/in -dir/x || cp a.log new.txt',
+        'rmdir -p docs/img || cp a.log new.txt',
+        'rmdir --ignore-fail-on-non-empty docs && cp a.log new.txt',
+        'rmdir docs || cp a.log new.txt',
+        'rmdir a.log || cp a.log new.txt',
+        'rmdir link || cp a.log new.txt',
+        'rmdir link/ || cp a.log new.txt',
+        'rmdir empty/inside/. || cp a.log new.txt',
+        'rmdir empty/inside empty/inside || cp a.log new.txt',
+        'rmdir nofile || cp a.log new.txt',
+        'rmdir -p other/empty/inside || cp a.log new.txt',
+        'rmdir || cp a.log new.txt',
+    ],
+    'unlink': [
+        'unlink a.log',
+        'unlink link',
+        'unlink lost',
+        'unlink -- -odd',
+        'unlink -odd || cp a.log new.txt',
+        'unlink link/ || cp a.log new.txt',
+        'unlink src || cp a.log new.txt',
+        'unlink a.log b.log || cp a.log new.txt',
+        'unlink nofile || cp a.log new.txt',
+        'unlink || cp a.log new.txt',
+    ],
+    'shred': [
+        'shred a.log',
+        'shred -u a.log',
+        'shred -u a.log a.log || cp b.log new.txt',
+        'shred a.log ./a.log',
+        'shred -n0 a.log',
+        'shred -n0 -z a.log',
+        'shred -n0 -u a.log',
+        'shred -s0 a.log',
+        'shred -s 5 a.log',
+        'shred other/a.log',
+        'shred -s 5 other/a.log',
+        'shred link.txt',
+        'shred -u link.txt',
+        'shred -u link.txt notes.txt',
+        'shred -u hard.log',
+        'shred src || cp a.log new.txt',
+        'shred nofile a.log || cp a.log new.txt',
+        'shred lost || cp a.log new.txt',
+        'shred closed || cp a.log new.txt',
+        'shred -fu closed && cp a.log new.txt',
+        'shred -n x a.log || cp a.log new.txt',
+        'shred --remove=wipe --random-source=/dev/zero a.log',
+        'shred --random-source=nofile a.log || cp a.log new.txt',
+        'shred || cp a.log new.txt',
+    ],
     'no words with rm': ['rm && cp a.log new.txt', 'rm || cp a.log new.txt'],
     'find': [
         "find . -delete -name '*.log'",
@@ -1066,6 +1396,13 @@ KNOWN_REMOVALS = {
         'git clean' + FREE,
     ],
     'rm': [
+        'rm --interactive=no a.log',
+        'rm --inter=y a.log',
+        'rm --rec src',
+        'rm --no-p / || cp a.log new.txt',
+        'rm --interactive=x a.log || cp b.log new.txt',
+        'rm --preserve-root=all -r src',
+        'rm --preserve-root=x a.log || cp b.log new.txt',
         'rm -d src/inc/* src/inc',
         'rm -d src/inc src/inc/*',
         'rm -d src/inc/a.h ./src/inc/',
@@ -1118,6 +1455,12 @@ KNOWN_REMOVALS = {
     ],
 }
 KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
+    'install': ['install -C -p a.log b.log', 'install -s a.log new', 'install -s nofile a.log -t docs', 'install -s --strip-program=x a.log new', 'install -d -m g=u src',
+                'install -d -m 600 .', 'install -d -m 600 src src/.', 'install -d -m 600 src link/inc', 'install -d -m 600 new src/../new/deep new/x', 'install -d -m u=r src/../nodir nodir/x',
+                'install -C a.log other/a.log docs', 'install -C notes.txt ./notes.txt build'],
+    'ln': ['ln -sb a.log src/a.log docs', 'ln -s build/main.o ~+/build src', 'ln --backup=simple kept/a.log kept/a.log~ src', 'ln --backup=simple kept/a.log~ kept/a.log src'],
+    'shred': ['shred -', 'shred --random-source=a.log b.log', 'shred /dev/null', 'shred -s 1e9 a.log', 'shred -n0 -u hard.log'],
+    'rmdir': ['rmdir empty/inside empty/inside/..'],
     'sed': [
         'sed -i 1d a.log a.log',
         'sed -i 1d a.log ./a.log',
@@ -1129,6 +1472,14 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         "sed -i -e 1d -e '/x/Iq' a.log b.log",
     ],
     'mv': [
+        'mv -i --backup=t link/. src/',
+        'mv -T -b src/inc src',
+        'mv -T --backup=t a.log src/ || cp a.log new.txt',
+        'mv -b src a.log/ || cp a.log new.txt',
+        'mv --backup=numbered a.log src/a.log docs',
+        'mv -n --backup=simple b.log new',
+        'mv -b b.log b.log~ docs',
+        'mv -u a.log src/a.log docs',
         'mv docs other/docs build',
         'mv src src/a.log docs',
         'mv -n a.log b.log && cp a.log new.txt',
@@ -1141,12 +1492,20 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         'mv -i src docs other/docs build',
     ],
     'cp': [
+        'cp -a -s ~+/b.log hard.log src/inc',
+        'cp -rbT build a.log',
+        'cp -nb a.log new',
+        'cp --reflink a.log new',
+        'cp --no a.log new',
+        'cp --remove-destination link.txt link.txt',
+        'cp -r src/. a.log docs',
+        'cp --parents docs/../a.log src',
+        'cp -rL other new',
+        'cp -rL . new',
+        'cp -f a.log lost',
         'cp -rL link src',
         'cp -r docs other/docs build',
         'cp -r docs other/docs/new.txt other',
-        'cp -a link.txt chain',
-        'cp -d chain link.txt',
-        'cp -r link other',
         'cp src/main.c link/main.c docs',
         'cp src/main.c link//main.c docs',
         'cp -a link link// docs || cp a.log new.txt',
@@ -1160,6 +1519,9 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
     'mktemp': ['TMPDIR=src mktemp'],
     'truncate': ['truncate -o -s 1 a.log', 'truncate -s 99T a.log', 'truncate -s 0 closed', 'truncate -s 1 -s 2 a.log'],
     'rm': [
+        'rm -rf link link/. || cp a.log new.txt',
+        'rm -f link link// && cp a.log new.txt',
+        'rm -df link link/inc && cp a.log new.txt',
         'rm -r src src/../a.log',
         'rm link link/main.c',
         'rm -r src link/inc',
@@ -1247,6 +1609,15 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
 KNOWN_LOCKED = {  # These in a folder where notes.txt is read-only. link.txt leads to it, and chain leads to link.txt
     'chmod': ['chmod 600 notes.txt', 'chmod -R 700 notes.txt docs'],  # its owner may, also without the right to write
     'cp': ['cp -f a.log link.txt', 'cp --force -d a.log link.txt && cp a.log new.txt', 'cp -rf a.log chain', 'cp -f a.log notes.txt'],
+}
+KNOWN_STRAY = {  # coreutils 9.1 puts these backups into the folder you are in, so they are declined there and right everywhere else
+    'mv': ['mv --backup=simple notes.txt docs', 'mv --backup=never -t docs notes.txt'],
+    'cp': ['cp --backup=simple notes.txt docs/', 'cp -r --backup=simple -S .x a.log docs other'],
+    'install': ['install -t docs --backup=simple nofile notes.txt'],
+}
+KNOWN_MIXED = {  # coreutils 9.3 and 9.4 let --update=... undo an earlier -i, so these are declined there and right everywhere else, or too old
+    'mv': ['mv -i --update=none src/. docs', 'mv -i --update=all a.log b.log', 'mv -n --update=none-fail nofile docs src'],
+    'cp': ['cp -i --update=older a.log b.log src', 'cp --update=none -n -i a.log b.log || cp a.log new.txt'],
 }
 KNOWN_SHUT = {  # And these in a folder where build is read-only
     'mv': ['mv build/tmp// docs', 'mv build/tmp// build/tmp .'],
@@ -1407,18 +1778,25 @@ def one(job):
         if who:
             subprocess.run([*INSIDE, 'sudo', 'sh', '-c', 'chown "$1" "$2"; [ ! "$3" ] || chmod "$3" "$2"', 'x', who, p, m], check=True)
     env = dict(HOME='/home/you') if example else dict(TMPDIR='./docs') if k == 'mktemp' else {}
-    look = root_snap if k in EXACT and OURS and not example and (root or edits or 'sudo ' in c) else snap
-    a = look(D)
+    deep = k in EXACT and OURS and not example and (root or edits or 'sudo ' in c)
+
+    def look():
+        o = (root_snap if deep else snap)(D)
+        if k == 'install':  # install -d . sets the permissions of the scratch folder itself
+            o['.'] = ('d', '', os.lstat(D).st_mode & 0o7777)
+        return o
+
+    a = look()
     bare = f'unset {" ".join(V)}\n' if example else ''  # an example knows no names but those that are always there
     on = f'{bare}enable -f {PLUGIN}/bashowl.so bashowl && bashowl on {PLUGIN}/engine.bash && '
     out = sh(D, on + 'BASHOWL_RAW=1 && bashowl explain "$1"', c, root=root, env=env).stdout
     if example:
         shown = sh(D, on + 'bashowl explain "$1"', c, env=env).stdout.splitlines()
         if not rules.same(rows, shown):
-            return k, 'wrong', a != snap(D), c, f'the example should show {rows}, but shows {shown}'
+            return k, 'wrong', a != look(), c, f'the example should show {rows}, but shows {shown}'
         if not real:
-            return k, 'asked', a != snap(D), c, ''
-    b = look(D)
+            return k, 'asked', a != look(), c, ''
+    b = look()
     if 'something went wrong' in out:
         return k, 'wrong', a != b, c, 'the preview broke: ' + out.strip().replace('\n', ' | ')
     base = re.match(r'(?:(?:builtin|command) )?cd (\S+)', c)
@@ -1437,7 +1815,7 @@ def one(job):
 
     names = [norm(l.split('\t')[1]) for l in out.splitlines() if l.split('\t')[0] in ('del', 'over', 'chg')]
     twice = {x for x in names if names.count(x) > 1}
-    dele, made, chg, refuse = set(), set(), set(), not out and k == 'nothing'
+    dele, made, chg, refuse, came = set(), set(), set(), not out and k == 'nothing', {}
     for l in out.splitlines():
         z = l.split('\t')
         if z[0] == 'del':
@@ -1446,12 +1824,11 @@ def one(job):
             made.add(norm(z[1]))
         elif z[0] in ('over', 'chg'):
             chg.add(norm(z[1]))
-        elif z[0] == 'move':
+        elif z[0] in ('move', 'back'):  # came: what is under this name afterwards was there under that one before
             s_, t_ = norm(z[1]), norm(z[2])
             for x in [x for x in a if x == s_ or x.startswith(s_ + '/')]:
                 dele.add(x)
-                n = t_ + x[len(s_) :]
-                (chg if n in a and n not in dele else made).add(n)
+                came[t_ + x[len(s_) :]] = x
         elif z[0] == 'why' or l.startswith('no preview'):
             refuse = True
     # without running it: cp -rL link src, for one, makes folders inside each other until the name is too long to read back
@@ -1461,7 +1838,7 @@ def one(job):
         return k, 'wrong', a != b, c, f'this should {"not " if refuse else ""}be declined: ' + out.strip()
     first = {x: os.lstat(f'{D}/{x}').st_ino for x in a if os.path.lexists(f'{D}/{x}')}
     times = lambda set_: [tuple(x) for x in json.loads(
-        subprocess.run([*INSIDE[:2], '-i', *INSIDE[2:], 'sudo', '-E'][: 99 if look is root_snap else 0] + ['python3', '-c', TIMES, D, set_], input='\0'.join(a), capture_output=True, text=True, errors='surrogateescape', check=True).stdout)]
+        subprocess.run([*INSIDE[:2], '-i', *INSIDE[2:], 'sudo', '-E'][: 99 if deep else 0] + ['python3', '-c', TIMES, D, set_], input='\0'.join(a), capture_output=True, text=True, errors='surrogateescape', check=True).stdout)]
     was = dict(zip(a, times('1'))) if k == 'touch' else {}
     when = {x: os.lstat(f'{D}/{x}').st_ctime_ns for x in first}
     top = os.stat(D).st_mode
@@ -1469,16 +1846,16 @@ def one(job):
         ran = sh(D, f'SHELL=/bin/bash script -qec {shlex.quote(c)} /dev/null', answer='y\n' * 99)
     else:
         ran = sh(D, bare + c, answer='y\n' * 99, root=root, env=env)
-    asked = re.search('(rm: (remove|descend into)|(mv|cp): (overwrite|replace|unwritable)) ', ran.stderr) or k.startswith('tar') and re.search("^(add|extract) .*\\?", ran.stdout + ran.stderr, re.M)
+    asked = re.search('(rm: (remove|descend into)|(mv|cp|ln): (overwrite|replace|unwritable)) ', errors := ran.stderr) or k.startswith('tar') and re.search("^(add|extract) .*\\?", ran.stdout + ran.stderr, re.M)
     if k.startswith('tar'):
         same = top == os.stat(D).st_mode
         os.chmod(D, 0o755)
         written = {x for x in when if os.path.lexists(f'{D}/{x}') and os.lstat(f'{D}/{x}').st_ctime_ns != when[x]}
     then = dict(zip(a, times(''))) if k == 'touch' else {}
-    e = look(D)
+    e = look()
     gone = {x for x in a if x not in e}
     fresh = {x for x in e if x not in a}
-    diff = {x for x in e if x in a and a[x] != e[x] and not (a[x][0] == e[x][0] == 'd' and k not in EXACT)}
+    diff = {x for x in e if x in a and a[x] != e[x] and not (a[x][0] == e[x][0] == 'd' and k not in (*EXACT, 'install'))}
     if k == 'touch':  # a folder's time also changes when something new is in it
         diff = {x for x in a if was[x] != then[x] and (x in chg or not any(os.path.dirname(y) == x for y in fresh))}
         diff -= {x for x in diff - chg if a[x][0] in 'ld' and was[x][1] == then[x][1]}  # and a wildcard or a link that is followed counts as reading
@@ -1491,9 +1868,26 @@ def one(job):
         return k, 'wrong', a != b, c, f'it {"asks" if asked else "does not ask"}, the preview says otherwise'
     if c.endswith(' > after'):  # written only if the command ended the way the preview expects
         if ('after' in made) != ('after' in fresh) and 'only if the part before || fails' not in out:
-            return k, 'wrong', a != b, c, f'the part at the end {"ran" if "after" in fresh else "did not run"}, the preview says otherwise'
+            return k, 'wrong', a != b, c, f'the part at the end {"ran" if "after" in fresh else "did not run"}, the preview says otherwise: {out.strip()!r} {errors!r}'
         made.discard('after'), fresh.discard('after')
-    diff -= {x for x in diff - chg if x in first and any(first[x] == first.get(y) for y in chg)}  # another name of a file that was named
+    if k in ('mv', 'cp', 'install', 'ln', 'redir', 'two', 'chain', 'in front') or came:
+        for x, y in came.items():  # a file that moves stays as it was, and something new may take its old name
+            if x not in chg and (x not in e or e[x] != a[y]):
+                return k, 'wrong', a != b, c, f'{x} should be what {y} was'
+            (made if x not in a else chg).add(x)
+        new = made & set(a)
+        if new - dele:
+            return k, 'wrong', a != b, c, f'{sorted(new - dele)} is not new'
+        dele -= set(e) & (made | set(came))
+        made -= new
+        diff -= new
+        named = (made | new | chg) - set(came) if k == 'ln' else set()
+        same = [x for x in chg - diff if x in e and (x in came or a[x][0] == 'd' or k == 'ln' and a[x] == e[x] and a[x][0] == 'l' or any(a[x][:2] == a[y][:2] for y in a if y != x))]
+        chg -= {x for x in same if k != 'install' or a[x][0] != 'd'}  # it was replaced by something just like it
+        lost = [x for x in e if (x in named or e[x] not in (a.get(x), a.get(came.get(x)))) and e[x][0] == 'l' and not os.path.exists(f'{D}/{x}')]
+        if k == 'ln' and re.search(r' (-\w*s|--sym)', c.split(' -- ')[0]) and bool(lost) != ('leads nowhere' in out or 'to itself' in out):
+            return k, 'wrong', a != b, c, f'these links lead nowhere: {lost}, the preview says otherwise'
+    diff -= {x for x in diff - chg if x in first and any(first[x] == first.get(y) for y in (chg | dele if k == 'shred' else chg))}  # another name of a file that was named
     if k == 'git':
         good = (gone | fresh | diff) == chg
     elif k in EXACT:
@@ -1525,12 +1919,12 @@ def one(job):
         'right' if good else 'wrong',
         a != b,
         c,
-        f'said: gone {sorted(dele)} new {sorted(made)} changed {sorted(chg)} | really: gone {sorted(gone)} new {sorted(fresh)} changed {sorted(diff)}',
+        f'said: gone {sorted(dele)} new {sorted(made)} changed {sorted(chg)} | really: gone {sorted(gone)} new {sorted(fresh)} changed {sorted(diff)} {errors!r}',
     )
 
 
 with concurrent.futures.ThreadPoolExecutor(min(8, (os.cpu_count() or 2) * 2)) as pool:
-    jobs = [] if A.made_up else [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_LOCKED, 'right', 'notes.txt'), *known(KNOWN_DECLINED, 'declined'), *known(KNOWN_SHUT, 'declined', 'build'), *known(KNOWN_SETUID, 'right', 'a.log', 0o6755), *known(KNOWN_CLOSED, 'declined', 'src', 0), *known(KNOWN_OPENED, 'right', 'src', 0)]
+    jobs = [] if A.made_up else [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_STRAY, 'declined' if VERSION == '9.1' else 'right'), *known(KNOWN_MIXED, 'declined' if VERSION in ('9.3', '9.4') else 'right'), *known(KNOWN_LOCKED, 'right', 'notes.txt'), *known(KNOWN_DECLINED, 'declined'), *known(KNOWN_SHUT, 'declined', 'build'), *known(KNOWN_SETUID, 'right', 'a.log', 0o6755), *known(KNOWN_CLOSED, 'declined', 'src', 0), *known(KNOWN_OPENED, 'right', 'src', 0)]
     done = list(pool.map(one, jobs + [prepare(t) for t in range(A.count)]))
     shown = list(pool.map(one, examples() if A.removals and not A.made_up else []))
 per = collections.defaultdict(collections.Counter)

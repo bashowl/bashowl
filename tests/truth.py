@@ -1200,11 +1200,13 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         'tar xf t.tar -I ./run.sh',
         'tar xf t.tar --to-command=cat',
         'tar Af t.tar t.tgz',
+        'tar rf new.tar .//new.tar a.log',
         'tar rf new.tar -K src/main.c',  # Fedora's tar then makes no archive
         'tar xf dot.tar --one-top-level --delay-directory-restore',  # an error with Ubuntu's tar
         'tar xf t.tar -C nodir -N 2030-01-01 && cp a.log new.txt',
         'tar czf src/new.tgz --remove-files src',
         'tar cGf new.tar --remove-files src',
+        'tar czf docs --remove-files a.log',  # sometimes tar deletes the files although it can't write the archive
         'tar -f new.tar --index-file=new.txt a.log',
         'tar cf new.tar --remove-files docs docs/',
         'tar xUf dot.tar -C empty && cp a.log new.txt',  # Ubuntu's and Fedora's tar call the ./ in it an error

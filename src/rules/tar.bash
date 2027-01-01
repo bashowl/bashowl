@@ -368,7 +368,7 @@ _owl_tar_pack() {
     _owl_tar_order; p=; for q in "${pass[@]}"; do [[ $q == --files-from=* && -r ${q#*=} ]] && p=$(<"${q#*=}"); done 2>/dev/null
     [[ "${names[*]}$p" == *[*?[\\]* ]] && { why="not every tar takes a name with * ? [ or \\ in it here"; return; }    # Fedora's looks for it in the archive
   fi
-  [[ -e $f ]] || for p in "${names[@]}"; do [[ ${p#./} == "${f#./}" ]] && { why="$f is also among the files it packs"; return; }; done
+  [[ -e $f ]] || for p in "${names[@]}"; do [[ $(realpath -ms -- "$p") == "$(realpath -ms -- "$f")" ]] && { why="$f is also among the files it packs"; return; }; done
   if [[ $named ]]; then
     _owl_tar_lines -cvv --full-time --quoting-style=c --file=/dev/null --force-local ${incr:+-G} "${pass[@]}"
     if [[ $ended == usage ]]; then _owl_fails "tar stops with an error: ${says[0]#tar reports: }"; job=none; return; fi
@@ -379,7 +379,10 @@ _owl_tar_pack() {
     if [[ $backup && ( -f $f || -L $f ) ]]; then
       q=.; [[ $f == */* ]] && q=${f%/*}/; [[ -w $q && -x $q || $root ]] || { why="you may not change what is in ${q%/}"; return; }
       _owl_tar_aside "$f" || return; over+=("$f")
-    else _owl_tar_out "$f" || { [[ $prog && ( $snap || $ask ) ]] && why="$f: ${note[-1]}"; return; }; fi
+    else _owl_tar_out "$f" || {
+      if [[ $prog && $remove ]]; then why="tar cannot write $f, and --remove-files may delete the files all the same"
+      elif [[ $prog && ( $snap || $ask ) ]]; then why="$f: ${note[-1]}"; fi; return; }
+    fi
   elif [[ $job != c ]] && (( there )); then _owl_tar_out "$f" || return       # makes a new one
   elif [[ $job != c ]] && (( ${#nm[@]} )); then chg+=("$f"); what='the end of'; [[ $job == u ]] && note+=("-u adds only files that are newer than their copy in it"); fi
   if [[ $snap ]]; then

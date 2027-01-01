@@ -7,6 +7,10 @@ New:
 - Previews for `chown`, `chgrp`, `touch`, `mkdir`, `mktemp`, `mkfifo`, `mknod` and `truncate`, with all their options but `truncate -o`.
 - `chmod` knows all its options and modes, among them `--reference`, `-h`, `g=u` and `+t`.
 - `chown` warns when a program loses the right to run with the rights of its owner, which happens even when it gets the same owner again.
+- `tar` with all its options: unpacking with `--strip-components`, `--exclude`, `--one-top-level`, `-k`, `-U`, `--backup` or only some files,
+  making an archive, adding to one (`-r`, `-u`, `-A`) and taking out of one (`--delete`). `tar cf old.tar folder` used to say nothing when it
+  replaced old.tar, and `--remove-files` nothing about what it deletes. Where the tar of Ubuntu and Fedora does something else than Debian's,
+  the answer is "no preview".
 - `bashowl help` and a manual page, `man bashowl`. Both name every setting and every command with a preview.
 
 Settings and explain:
@@ -41,6 +45,7 @@ Wrong previews that are fixed:
 - `mv src link/inc docs`, where `link` is a link to `src`, showed both as moved. The second is gone by then. It now gets "no preview".
 - `rm a.log < nofile` showed a.log as deleted, but bash can't open nofile, so nothing runs. The same goes for every command with `<`.
 - `echo hi > b.log > nodir/x` empties b.log before it fails. The preview showed nothing.
+- `chmod -R 600 -- -dir`, with a name that starts with a dash, took the folder for an empty one and missed that chmod locks itself out.
 - `chmod a.log 600` is an error, because the mode comes first. The preview showed a.log as changed.
 - `sed -i s/a/b/ a.log -E` and `sed -i a.log -e 1d`: options after the names were read wrongly, and the preview showed nothing.
 - `tar -C docs -xf t.tar -C img` unpacks into docs/img, because each `-C` starts from the one before it.
@@ -80,7 +85,6 @@ New "no preview" answers, where the answer isn't clear:
 - `sed -i` with the same file twice, or with a file that is also the backup of another.
 - `sed -i` with several files and a script with `q`, which ends sed for the files after it.
 - `>` onto a file that the command itself works on, as in `mv b.log new > b.log`.
-- `tar` with two jobs at once, such as `-t` and `-x`.
 - `pkill -u root name` and other options with a word after them, and `killall` with two names. They showed nothing.
 - `find -delete` with `-quit`, `-links`, `-L`, folders inside each other, or some mixes with `-empty`, `-xtype` or `-writable`.
 - `mv` or `cp -r` with two different folders of the same name, or `cp -r` with a name inside a folder that an earlier one changes.

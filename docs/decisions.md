@@ -123,3 +123,4 @@ One line for each choice, newest last.
 - `tar xvf a.tar | head` stops halfway, because head stops reading. The rule can't see what comes after the `|`, so with `-v` it says that this can happen.
 - `tar` compares owners by number and reads the names only from /etc/passwd and /etc/group, as `chown` does.
 - `tar czf` with `--remove-files` can delete the files although it can't write the archive, because another program does the writing. So it gets no preview where the archive can't be written.
+- `tar` options are looked up word by word, because a file after `--` may be called `--occurrence`.

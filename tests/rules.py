@@ -1,7 +1,7 @@
 """Is what each file in src/rules/ says at its top true?
 
 Asks for previews with every option it lists: the handled ones must get a preview, and the declined ones a "no preview" with a
-reason. Nothing is run but the line that makes the sample folder.
+reason. Nothing is run but the line that makes the sample folder. tools/lists.py compares the kind with src/commands.txt.
 
     python3 tests/rules.py            every rule
     python3 tests/rules.py rm mv      only these
@@ -37,9 +37,6 @@ def check(name):
     bad += [f'the line "{k}:" is missing' for k in (name, 'kind', 'options', 'declined', 'folder', 'examples') if not top.get(k)]
     if bad:
         return 0, bad
-    row = re.search(rf'^\| `{re.escape(name)}` \|[^|]*\| (\d) \|', open(ROOT + '/docs/coverage.md').read(), re.M)
-    if top['kind'] != (row and row[1]):
-        bad.append(f"kind {top['kind']} here, but {row and row[1]} in docs/coverage.md")
     first = next((l[2:] for l in top['examples'] if l.startswith('$ ')), '')
 
     def line(option):  # the first example, with this option in it

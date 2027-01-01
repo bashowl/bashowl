@@ -1,5 +1,6 @@
 # make            build the plugin (needs only gcc; no bash headers)
-# make check      ask for a preview with every option the rules list, compare 1,000 previews with what the commands really do, in scratch folders under /tmp, and check the help texts
+# make check      ask for a preview with every option the rules list, compare 1,000 previews with what the commands really do, in scratch folders under /tmp, and check the help texts and the lists
+# make lists     write the tables in docs/coverage.md and the numbers in the README from src/commands.txt
 # make check-debian   the same inside Debian 12, 13 and testing with git and sudo, and with commands that delete files (podman or docker)
 # make check-others   the same inside Ubuntu 22.04, Ubuntu 24.04 and Fedora
 # make check-typing   type into a real bash inside all six systems (add -j9 -O to run nine at once: 6 minutes)
@@ -16,7 +17,11 @@ all: src/bashowl.so
 src/bashowl.so: src/bashowl.c
 	$(CC) -std=gnu99 -Wall -Wextra $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -fPIC -shared -o $@ $<
 
+lists:
+	python3 tools/lists.py
+
 check: all
+	python3 tools/lists.py --check
 	python3 tests/help.py
 	python3 tests/rules.py
 	python3 tests/truth.py 1000
@@ -68,4 +73,4 @@ check-package: $(PACKAGE)
 $(PACKAGE):
 	python3 tests/package.py $(patsubst package.%,%,$@)
 
-.PHONY: all check check-debian check-others check-typing $(TYPING) check-beside $(BESIDE) try install deb check-package $(PACKAGE)
+.PHONY: all lists check check-debian check-others check-typing $(TYPING) check-beside $(BESIDE) try install deb check-package $(PACKAGE)

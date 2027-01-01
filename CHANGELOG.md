@@ -37,6 +37,10 @@ Wrong previews that are fixed:
 - `sed -i s/a/b/ a.log -E` and `sed -i a.log -e 1d`: options after the names were read wrongly, and the preview showed nothing.
 - `tar -C docs -xf t.tar -C img` unpacks into docs/img, because each `-C` starts from the one before it.
 - `git checkout` and `git restore` with a name git doesn't know, and `git reset --hard -- HEAD`, change nothing. The preview showed changes.
+- `sudo cd src; rm *` deletes what is in the folder you are in, because sudo can't run `cd`. The preview showed the files in src. The same goes
+  for `env cd` and `nohup cd`.
+- `x="rm a.log"; $x b.log`, typed as two lines, deletes both files. The preview showed only b.log. And `$x rm a.log` with an empty `x` showed nothing.
+- `builtin rm a.log` is an error, because rm isn't built into bash. The preview showed a.log as deleted.
 - `dd` into a link shows the file the link points to, and `dd` from a folder is an error.
 - `sed 1d nofile || rm a.log` showed nothing. It now shows the deletion, with "only if the part before || fails".
 - `mv other/link other`, where the link leads nowhere, is refused, because both names are the same link. The preview showed it as moved.

@@ -206,6 +206,7 @@ def snap(d):
 
 # The engine uses these names too, so they check that $p means the user's p.
 V = dict(
+    move='mv a.log',
     p='a.log',
     f='b.log',
     dir='src',
@@ -635,6 +636,18 @@ KNOWN = {
         'chmod 700 link link/',
         'chmod -v 700 link/. link',
     ],
+    'in front': [  # words that stand before the command, or hold it
+        'builtin mv a.log c.log',
+        'builtin mv a.log c.log || cp b.log new.txt',
+        'builtin mv a.log c.log > b.log',
+        'builtin cd src && mv a.log c.log',
+        'env cd src; mv a.log c.log',
+        'nohup cd src && mv a.log c.log',
+        'command cd src && mv a.log c.log',
+        '$move c.log',
+        '$move b.log docs',
+        '$none mv a.log c.log',
+    ],
     'no words': [  # a command with nothing after it, which mostly is an error
         *(f'{c} {then} cp a.log new.txt' for c in ('mv', 'cp', 'chmod', 'sed', 'tar', 'git', 'kill', 'dd', 'tee', 'find') for then in ('&&', '||')),
     ],
@@ -964,7 +977,8 @@ def one(job):
     b = snap(D)
     if 'something went wrong' in out:
         return k, 'wrong', a != b, c, 'the preview broke: ' + out.strip().replace('\n', ' | ')
-    base = c.split()[1] if c.startswith('cd ') and os.path.isdir(f'{D}/{c.split()[1]}') else ''
+    base = re.match(r'(?:(?:builtin|command) )?cd (\S+)', c)
+    base = base[1] if base and os.path.isdir(f'{D}/{base[1]}') else ''
 
     def norm(x):  # one name for each file, also when the path goes through a link to a folder
         if x.endswith('/.') or k == 'chmod' and x.endswith('/'):  # link/. is the folder itself

@@ -2,6 +2,16 @@
 
 ## Not released yet
 
+New:
+
+- `bashowl help` and a manual page, `man bashowl`. Both name every setting and every command with a preview.
+
+Settings and explain:
+
+- `BASHOWL_LIMIT=0` or a word said "some of these files could not be read", and `08` meant no limit. Now anything but a whole number from 1 up
+  means the usual 5,000. A value with `$(...)` in it could even run code.
+- `bashowl explain rm a b`, without quotes, looked only at `rm` and printed nothing. It now says how to use it.
+
 Wrong previews that are fixed:
 
 - `find . -delete -name '*.log'` deletes everything, because find reads its words in order. The preview named only the logs. Also

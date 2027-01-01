@@ -58,3 +58,7 @@ One line for each choice, newest last.
 - GitHub's jobs use podman as an ordinary user, as CONTRIBUTING.md suggests, because that is what most people here will have. Cloud sessions use docker as root, so both are tried.
 - The numbers in the README are copied by hand from a run on GitHub. A job that writes them would need the right to change main.
 - The typing tests unblock all signals before they start bash. `podman run --init` starts everything with Ctrl-Z blocked, and a real terminal doesn't.
+- `bashowl help` and the manual page take the list of commands with a preview from `BASHOWL_COMMANDS`, the manual page during `make install`, so nobody has to remember them for a new command.
+- Help and manual page leave out `bashowl expand` and `BASHOWL_RAW`, because only the engine and the tests use them. tests/help.py names these exceptions.
+- A `BASHOWL_LIMIT` that isn't a whole number from 1 to 999999999 counts as not set. bash would otherwise work it out as a sum, and a sum can run code.
+- Before bashowl is switched on, `bashowl help` shows the same text and then how to switch it on.

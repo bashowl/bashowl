@@ -8,7 +8,8 @@ make check
 ```
 
 `make check` makes up 1,000 random commands, asks for each preview, really runs the command in a scratch folder under
-`/tmp`, and compares. It takes about 15 seconds and never deletes anything.
+`/tmp`, and compares. It takes about 15 seconds and never deletes anything. First it checks that `bashowl help` and the manual page,
+`src/bashowl.1`, name every setting and command. The list of commands with a preview gets into both by itself.
 
 ## The five kinds of commands
 

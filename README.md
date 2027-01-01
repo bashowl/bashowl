@@ -28,6 +28,7 @@ There is also [a page with a demo](https://bashowl.github.io/bashowl/) that runs
 
 To keep it, run `bash try-bashowl.sh --install` and follow the one line it prints. On Debian you can also build a package
 with `make deb`. `bashowl off` turns it off in one terminal.
+`bashowl help` lists the other words, the one setting and every command with a preview. The package also brings `man bashowl`.
 
 ## What it previews
 

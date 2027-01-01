@@ -360,6 +360,40 @@ static void off(void) {
   rl_redisplay_function = rl_redisplay; rl_getc_function = rl_getc; rl_deprep_term_function = rl_deprep_terminal;
 }
 
+#define USAGE "bashowl on | off | status | explain 'command' | help"
+
+/* Shown by "bashowl help" and by bash's own "help bashowl". tests/help.py checks that nothing is missing here or in bashowl.1. */
+static char *const help[] = {
+  "Shows what a command will do while you type it, before you press Enter.",
+  "It only reads. It never runs the command you are typing.",
+  "",
+  "  bashowl on                 show previews in this terminal again",
+  "  bashowl off                show no previews in this terminal",
+  "  bashowl status             say whether it is on",
+  "  bashowl explain 'command'  print the preview of one command, without running it",
+  "  bashowl help               show this text",
+  "",
+  "A setting you can put in ~/.bashrc:",
+  "",
+  "  BASHOWL_LIMIT=5000         stop counting after this many files, and say \"at least\"",
+  "",
+  "More: https://github.com/bashowl/bashowl, or \"man bashowl\" if you installed the package.",
+  NULL
+};
+
+static void show_help(void) {
+  const char *s = commands; size_t n, used = 80; int i;
+  for (i = 0; help[i]; i++) puts(help[i]);
+  if (!s) return;
+  fputs("\nIt has previews for > and >>, and for these commands:\n", stdout);
+  for (; *(s += strspn(s, " ")); s += n, used += n + 1) {
+    n = strcspn(s, " ");
+    if (used + n > 76) { fputs("\n ", stdout); used = 1; }
+    printf(" %.*s", (int)n, s);
+  }
+  puts("");
+}
+
 static int say(WORD_LIST *args) {
   const char *verb = args ? args->word->word : "status";
   if (!strcmp(verb, "on") && args->next && !read_engine(args->next->word->word)) {
@@ -369,7 +403,7 @@ static int say(WORD_LIST *args) {
   if (!strcmp(verb, "off")) { off(); return 0; }
   if (!strcmp(verb, "status")) { printf("bashowl is %s\n", !enabled ? "off" : ble() ? "on, but can't show anything while ble.sh draws the line" : "on"); return 0; }
   if (!strcmp(verb, "expand") && args->next) return expand(args->next->word->word);   /* used by the engine */
-  if (!strcmp(verb, "explain") && args->next) {
+  if (!strcmp(verb, "explain") && args->next && !args->next->next) {    /* without quotes only the first word would be looked at */
     char *line = resolve(args->next->word->word); pid_t kid; int st = 1; sigset_t child, before;
     sigemptyset(&child); sigaddset(&child, SIGCHLD);
     fflush(stdout);
@@ -385,12 +419,12 @@ static int say(WORD_LIST *args) {
     if (st) puts("no preview: something went wrong");
     return st != 0;
   }
-  fputs("usage: bashowl on | off | status | explain 'command'\n", stderr);
+  if (!strcmp(verb, "help") || !strcmp(verb, "--help") || !strcmp(verb, "-h")) { show_help(); return 0; }
+  fputs("usage: " USAGE "\n", stderr);
   return 2;
 }
 
 int bashowl_builtin_load(char *name) { (void)name; return 1; }
 void bashowl_builtin_unload(char *name) { (void)name; off(); }
 
-static char *const help[] = { "Shows what a command would do while you type it, before you press Enter.", "", "It only reads. It never runs the command you typed.", NULL };
-struct builtin bashowl_struct = { "bashowl", say, 1, help, "bashowl on | off | status | explain 'command'", 0 };
+struct builtin bashowl_struct = { "bashowl", say, 1, help, USAGE, 0 };

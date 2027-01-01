@@ -61,3 +61,7 @@ One line for each choice, newest last.
 - A beta may come out before 1.0 only for Debian, and only if it is stable and someone outside the project has reviewed it. What 1.0 must pass stays the same.
 - The 95% and 98% goals count only the tldr-pages examples for commands in docs/coverage.md. About 26,000 of the 31,000 examples are for other commands, and covering those would delay 1.0 by far.
 - The typing tests unblock all signals before they start bash. `podman run --init` starts everything with Ctrl-Z blocked, and a real terminal doesn't.
+- `bashowl help` and the manual page take the list of commands with a preview from `BASHOWL_COMMANDS`, the manual page during `make install`, so nobody has to remember them for a new command.
+- Help and manual page leave out `bashowl expand` and `BASHOWL_RAW`, because only the engine and the tests use them. tests/help.py names these exceptions.
+- A `BASHOWL_LIMIT` that isn't a whole number from 1 to 999999999 counts as not set. bash would otherwise work it out as a sum, and a sum can run code.
+- Before bashowl is switched on, `bashowl help` shows the same text and then how to switch it on.

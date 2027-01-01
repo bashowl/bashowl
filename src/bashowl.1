@@ -1,0 +1,154 @@
+.\" The manual page. "make install" fills in @COMMANDS@ and the real folders. tests/help.py checks that nothing is missing.
+.TH BASHOWL 1 "January 2027" "bashowl" "User Commands"
+.SH NAME
+bashowl \- show what a command will do while you type it in bash
+.SH SYNOPSIS
+.B bashowl
+.RB [ on " | " off " | " status " | " help ]
+.br
+.B bashowl explain
+.RI \(aq command \(aq
+.SH DESCRIPTION
+bashowl shows a few lines under the bash prompt while you type.
+They say what the command would do: which files it would delete, overwrite, move, change or create.
+The lines appear before you press Enter and disappear when you do.
+.PP
+It never runs the command you are typing.
+It works on a copy of your shell and only reads.
+Anything that could run code, such as
+.BR $(...) ,
+is left alone.
+.PP
+When it isn't sure, it says "no preview" and why.
+.SH SWITCHING IT ON
+Add this line to the end of
+.I ~/.bashrc
+and open a new terminal:
+.PP
+.RS 4
+.EX
+[ \-r /usr/share/bashowl/bashowl.bash ] && . /usr/share/bashowl/bashowl.bash
+.EE
+.RE
+.PP
+It needs bash 5 or newer.
+Until it is switched on, the command
+.B bashowl
+only says how to do that.
+.SH COMMANDS
+Without a word after it,
+.B bashowl
+does the same as
+.BR "bashowl status" .
+.TP
+.B bashowl on
+Show previews in this terminal again.
+.TP
+.B bashowl off
+Show no previews in this terminal.
+Other terminals stay as they are.
+.TP
+.B bashowl status
+Say whether it is on.
+.TP
+.BI "bashowl explain \(aq" command \(aq
+Print the preview of one command, without running it.
+Put the command in quotes.
+It prints nothing when there is nothing to show.
+.TP
+.B bashowl help
+Show a short help text.
+.B bashowl \-\-help
+and
+.B bashowl \-h
+do the same.
+.SH WHAT IT PREVIEWS
+Files written with
+.B >
+and
+.BR >> ,
+and these commands:
+.PP
+.RS 4
+@COMMANDS@
+.RE
+.PP
+Not every option is covered.
+For one that isn't, it says "no preview".
+.SH COLOURS
+.TP
+.B red
+Files that would be deleted or overwritten, and warnings.
+.TP
+.B yellow
+Files that would change.
+.TP
+.B green
+Files that would be created.
+.TP
+.B grey
+Less important remarks, "no preview", and lines that are still being worked out.
+.SH SETTINGS
+Put a setting in
+.IR ~/.bashrc ,
+or type it at the prompt to change it in one terminal.
+.TP
+.B BASHOWL_LIMIT
+Stop counting after this many files, and say "at least".
+It is a whole number from 1 to 999999999.
+Without it, or with anything else in it, the limit is 5000.
+A preview that takes longer than 5 seconds is given up, so a very high limit can end in "no preview".
+.SH EXIT STATUS
+.TP
+.B 0
+It worked. For
+.BR "bashowl explain" ,
+this includes "no preview" with a reason.
+.TP
+.B 1
+Something went wrong.
+.TP
+.B 2
+bashowl was used in a way it doesn't know.
+.SH FILES
+.TP
+.I /usr/share/bashowl/bashowl.bash
+Switches it on. This is the file to load in
+.IR ~/.bashrc .
+.TP
+.I /usr/share/bashowl/engine.bash
+Works out the previews.
+.TP
+.I /usr/lib/bashowl/bashowl.so
+The plugin that bash loads.
+.SH EXAMPLES
+.EX
+bashowl explain \(aqmv draft.txt notes.txt\(aq
+bashowl explain \(aqrm \-r build\(aq
+.EE
+.SH LIMITS
+This is an early prototype.
+The previews help you notice mistakes.
+They do not replace backups.
+.PP
+For a command it doesn't know, such as
+.BR "sudo apt remove" ,
+it shows nothing.
+So an empty screen does not mean that the command is harmless.
+.PP
+Loops,
+.BR if ,
+brackets and here-documents are not covered yet.
+In
+.BR "a && b" ,
+both parts are judged on your files as they are now.
+.PP
+It shows nothing while ble.sh draws the line.
+.SH REPORTING BUGS
+https://github.com/bashowl/bashowl/issues
+.SH SEE ALSO
+.BR bash (1)
+.PP
+Every command, with what works today:
+.br
+https://github.com/bashowl/bashowl/blob/main/docs/coverage.md

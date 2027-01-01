@@ -7,7 +7,7 @@
 # Every command we can preview. The plugin looks at a line when it sees one of these names, and each has a function _owl_NAME.
 BASHOWL_COMMANDS='rm mv cp chmod find sed tar git kill pkill killall dd tee'
 
-BASHOWL_LIMIT=${BASHOWL_LIMIT:-5000}      # stop counting after this many files
+[[ $BASHOWL_LIMIT =~ ^[1-9][0-9]{0,8}$ ]] || BASHOWL_LIMIT=5000      # stop counting after this many files
 
 # ---- 1. Reading words -----------------------------------------------------------------------------
 

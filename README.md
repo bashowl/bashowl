@@ -40,7 +40,7 @@ with `make deb`, which needs `debhelper`. `bashowl off` turns it off in one term
 | `chmod`, `chown`, `chgrp` | whose permissions, owner or group change, with a warning when everybody may write to a file |
 | `touch`, `mkdir`, `mktemp`, `mkfifo`, `mknod` | what would be created, or that it is there already |
 | `truncate` | how much would be cut off |
-| `tar x` | which existing files the archive would replace |
+| `tar` | which files an archive would replace or create, and which archive a new one overwrites |
 | `git reset --hard`, `git checkout --`, `git restore`, `git branch -D` | the edits or commits that would be lost |
 | `kill`, `pkill`, `killall` | which programs would stop |
 

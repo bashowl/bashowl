@@ -113,3 +113,12 @@ One line for each choice, newest last.
 - A write also takes the setuid bit away from a program, unless root writes. So `truncate` shows such a file and warns, even when its length stays the same.
 - `mknod` reads in /proc/self whether this container lets root make devices, because many don't. Without that right it will refuse, and where root is only root inside the container it gets "no preview".
 - No command name in the manual page is broken at the end of a line: somebody could copy `mk-fifo`.
+- `tar` is asked itself: with `-t` what is in an archive, and with `-c --file=/dev/null` what it would pack. It then opens no files and writes nothing, as `strace` shows; the GNU manual says it only "tries to minimize input and output".
+- `tar` starts a program to unpack a compressed archive. That is done only with the programs its manual names, such as gzip, never with an unknown word after `-I`.
+- `tar` options that run a program or write a file (`-F`, `--to-command`, `--checkpoint-action=exec`, `--index-file`, `-g`) are never passed on when we ask it.
+- A list from `tar` is followed name by name, because a later name can meet what an earlier one made.
+- Ubuntu and Fedora change `tar`: some links are not followed, `--one-top-level` with names does nothing, `--recursive-unlink` keeps the folder. Those cases get no preview anywhere, so that an update can't make the answer wrong.
+- When `tar` unpacks, it also sets the permissions of folders that were there already. The preview says for how many, because people miss that.
+- In tests/truth.py no file may grow over 100 MB. A `tar -A` with its own archive once filled the disk.
+- `tar xvf a.tar | head` stops halfway, because head stops reading. The rule can't see what comes after the `|`, so with `-v` it says that this can happen.
+- `tar` compares owners by number and reads the names only from /etc/passwd and /etc/group, as `chown` does.

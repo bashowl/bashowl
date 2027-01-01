@@ -33,7 +33,7 @@ in it, links, and several `<` and `>` in one line. It finds only what it makes u
 
 ## Known silence that misleads
 
-`tar cf old.tar folder` replaces old.tar, and `sudo apt remove vim`, `bash -c 'rm x'`, `nice rm x`, `git push --force` and `rsync --delete` can all lose
+`sudo apt remove vim`, `bash -c 'rm x'`, `nice rm x`, `git push --force` and `rsync --delete` can all lose
 something. All of them show nothing today.
 
 When a file has two names (a hard link), writing to one changes both. The preview shows only the one that was typed.
@@ -726,7 +726,7 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `tabs` | ncurses-bin | 1 | no |  |
 | `tac` | coreutils | 4 | yes |  |
 | `tail` | coreutils | 4 | yes |  |
-| `tar` | tar | 1 | partly | only unpacking; making an archive over an old one shows nothing |
+| `tar` | tar | 1 | partly | every option; still to come with 0.6: behind sudo -u and the like; archives in several parts, -g when unpacking, -K and --same-owner are declined |
 | `tarcat` | tar | 4 | yes |  |
 | `taskset` | util-linux | 3 | no | or runs a command with these settings |
 | `tbl` | groff-base | 4 | yes |  |

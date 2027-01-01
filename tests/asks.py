@@ -38,7 +38,7 @@ LINES = [  # where the rule has an edge
     'rm -r many d ro', 'rm -r shut', 'rm -d shut', 'rm -r list', 'rm shut', 'rm -f ro', 'rm -rf d shut', 'rm -i ro', 'rm -I ro', 'rm -rI d',
     'rm -I ro a.log b.log theirs', 'rm -fI ro', 'rm -If ro', 'rm -fi ro', 'rm --interactive=never ro', 'rm --interactive=never -I ro',
     'rm -f --interactive=once ro', 'rm -i --interactive=never ro', 'rm ro < /dev/null', 'rm ro < /dev/tty', 'rm ro 0< a.log', 'rm ro 3< a.log',
-    'rm ro <<< y', 'echo y | rm ro', 'echo y | rm -i ro', 'echo y | rm ro < /dev/tty', 'echo y |& rm ro theirs', 'rm ro | cat',
+    'rm ro <<< y', 'rm -v ro zero write | cat', 'rm --interactive=once -v -I ro *o write | cat', 'echo y | rm ro', 'echo y | rm -i ro', 'echo y | rm ro < /dev/tty', 'echo y |& rm ro theirs', 'rm ro | cat',
     'nohup rm ro; cat nohup.out; echo', 'nohup rm ro < /dev/tty; cat nohup.out; echo', 'env rm ro', 'command rm ro', 'x=1 rm ro', 'sudo rm ro', 'sudo rm -r d', 'del d', 'cd d && rm x y',
     'rm ro && rm theirs', 'rm a.log; rm ro', 'false || rm ro', 'rm ro > out', 'rm ro > nodir/x', 'cat ro | rm a.log; rm ro',
 ]  # fmt: skip
@@ -63,12 +63,14 @@ def run(t):
     got, answered, end = '', 0, time.time() + 20
     t.send('\r')
     while time.time() < end:
-        if select.select([t.fd], [], [], 0.1)[0]:
+        quiet = not select.select([t.fd], [], [], 0.1)[0]
+        if not quiet:
             data = os.read(t.fd, 65536)
             t.stream.feed(data)
             got += data.decode(errors='replace')
         clean = re.sub(r'\x1b\[[?0-9;]*[A-Za-z]|\r', '', got)
-        if re.search(r'\? $', clean[answered:]):
+        # with "rm -v ... | cat", what cat prints can land behind the question, and then rm waits in silence
+        if re.search(r'\? $', clean[answered:]) or quiet and re.search(r"rm: .*'\? .*\n$", clean[answered:]):
             answered = len(clean)
             t.send('y\r')
         elif re.search(r'(\n|\? )> $', clean):  # at the end of its input, rm stops behind its question

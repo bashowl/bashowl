@@ -698,6 +698,7 @@ KNOWN = {
         'chmod -R 700 link/',
         'chmod 700 link link/',
         'chmod -v 700 link/. link',
+        'chmod -h 600 a.log link.txt notes.txt link src',
         'chmod 644 a.log b.log',  # has it already, so nothing changes
         'chmod 600 a.log; echo hi >> b.log',
         'chmod u=g,g=u a.log ./a.log hard.log b.log',

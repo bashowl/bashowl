@@ -671,7 +671,7 @@ systemd-vpick        4 yes    systemd
 tabs                 1 no     ncurses-bin
 tac                  4 yes    coreutils
 tail                 4 yes    coreutils
-tar                  1 partly tar                  only unpacking; making an archive over an old one shows nothing
+tar                  1 partly tar                  every option; still to come with 0.6: behind sudo -u and the like; archives in several parts, -g when unpacking, -K and --same-owner are declined
 tarcat               4 yes    tar
 taskset              3 no     util-linux           or runs a command with these settings
 tbl                  4 yes    groff-base

@@ -136,7 +136,8 @@ says "yes" for them.
 - [ ] `rm`, `rmdir`, `unlink`, `shred`, `mv`, `cp`, `install`, `ln` with all options, among them `cp -u -b --parents`, `mv -u -b` and `ln -sf`.
 - [ ] `chmod`, `chown`, `chgrp`, `touch`, `mkdir`, `mktemp`, `mkfifo`, `mknod`, `truncate`. They have previews, and the random tests also
   run them with `sudo` and as root. What is missing is the sudo box in 0.6: behind `sudo -u NAME` they say "no preview".
-- [ ] `tar`: unpacking with `--strip-components` and only some files, and making or adding to an archive. Today `tar cf old.tar x` says nothing.
+- [ ] `tar`: unpacking with `--strip-components` and only some files, and making or adding to an archive. All of it has a preview or a reason
+  why not. What is missing is the sudo box in 0.6, as above.
 - [ ] `rsync`, with `--delete`, and `patch`.
 - [ ] `find -delete` and `-fprint`, and `sed` with all options, among them `sed -f -z`.
 - [ ] `unzip`, with `-o`, `zip`, and the compression tools: `gzip`, `bzip2`, `xz`, `zstd` and their other names.
@@ -171,6 +172,9 @@ tool's own simulation or with recorded output, and the pull request says which. 
   Check: a fake `sudo` that writes down every call stays empty through all tests, and a preview of a folder the person may not open says "at least".
 - [ ] It can stay on in root's shell.
   Check: all tests pass as root too, inside a container.
+- [ ] Root inside a container such as podman has fewer rights: it can't change files whose owner the container doesn't know, or give files to such a user.
+  Previews with `sudo` may not know that yet; nobody has tested it.
+  Check: real runs in podman without root, with files of such an owner.
 - [ ] `apt`, `apt-get` and `dpkg`, among them `apt remove`. The answer comes from `apt-get -s`.
   Check: compared with what really gets installed and removed, in a container with a local package folder.
 - [ ] `systemctl`, among them `systemctl stop`, and `service`: what is running, who uses it, what depends on it.

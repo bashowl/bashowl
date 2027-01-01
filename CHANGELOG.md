@@ -96,6 +96,14 @@ In your shell:
   `bashowl status` always does. Before, it only said "bashowl is on".
 - With `set -k`, no preview came at all, without a reason. It now says "no preview: set -k is on".
 
+On 32-bit systems:
+
+- No command got a preview, and nothing said so. They work now, and every pull request is tested there.
+
+For Debian:
+
+- There is a Debian source package in `debian/`, with its own tests. It isn't in Debian yet. `make deb` now builds with it and needs `debhelper`.
+
 ## 0.0
 
 The first version people can try. It is a prototype for bash.

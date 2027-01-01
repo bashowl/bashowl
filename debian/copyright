@@ -1,9 +1,15 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: bashowl
 Source: https://github.com/bashowl/bashowl
+Files-Excluded: docs
+Comment: docs/ is the web page. The package does not use it, and it holds things
+ that do not belong in a Debian source package: docs/try-bashowl.sh carries a
+ compiled plugin, and docs/space-grotesk.woff2 is a font without its source.
 
 Files: *
 Copyright: 2026 The bashowl authors
+License: GPL-3+
+
 License: GPL-3+
  This program is free software: you can redistribute it and/or modify it under
  the terms of the GNU General Public License as published by the Free Software

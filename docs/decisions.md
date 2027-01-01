@@ -65,3 +65,15 @@ One line for each choice, newest last.
 - Help and manual page leave out `bashowl expand` and `BASHOWL_RAW`, because only the engine and the tests use them. tests/help.py names these exceptions.
 - A `BASHOWL_LIMIT` that isn't a whole number from 1 to 999999999 counts as not set. bash would otherwise work it out as a sum, and a sum can run code.
 - Before bashowl is switched on, `bashowl help` shows the same text and then how to switch it on.
+- The Debian source package leaves out docs/: the one-file version carries a compiled plugin and the web font comes without its source, and Debian accepts neither. The version says so with `+ds`.
+- `make deb` builds with debhelper, like Debian itself, so that there is one description of the package and not two.
+- The package uses debhelper level 13, not the newest, because Debian 12 and 13 have that one and `make deb` has to work there too.
+- The tests inside the package use a fixed seed: a new random command must not stop a build or an update in Debian. Our own checks stay random.
+- `make check-package` also builds and tests on 32 bits, because Debian does, and a number of the wrong size broke every preview there.
+- The README isn't in the package: it points to pictures and pages that aren't either. The manual page is for the people who install it.
+- `make check-package` doesn't count lintian's two warnings about the missing bug number in the changelog while the changelog says UNRELEASED. The number exists only after the intent to package is sent.
+- A beta is tagged `v0.9-beta1` and becomes `0.9~beta1` in Debian, which sorts before 0.9 and 1.0.
+- tests/truth.py doesn't run a command that gets no preview, because there is nothing to compare, and some, such as `cp -rL link src`, go on until names are too long.
+- docs/debian/requirements.md says what Debian asks of a new package and who does what is missing. It has a date, because Debian's rules change.
+- The two messages to Debian say that much of the code is written with an AI tool. Debian only encourages that, but a reviewer should not have to find out.
+- The name and address in the messages stay open until the person who sends them fills them in, because Debian publishes both for good.

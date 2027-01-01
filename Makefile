@@ -6,14 +6,10 @@
 # make check-beside   type next to bash-completion, fzf, starship, bash-preexec and ble.sh inside the same six (add -j2 -O: 5 minutes)
 # make try        build docs/try-bashowl.sh, the one file people can try without installing
 # make install    install under /usr/local (change with PREFIX=)
-# make deb        build a Debian package for this machine
-VERSION := 0.0
+# make deb        build a Debian package for this machine (needs debhelper)
+# make check-package  build the Debian source package in a clean Debian testing, check it with lintian and run its own tests (podman or docker)
 PREFIX  ?= /usr/local
 CFLAGS  ?= -O2 -g0 -fstack-protector-strong -D_FORTIFY_SOURCE=2
-ARCH    := $(shell dpkg --print-architecture 2>/dev/null)
-STAGE   := build/bashowl_$(VERSION)-1_$(ARCH)
-# The package carries the name and address that git knows you by.
-WHO     := $(shell n=$$(git config user.name); e=$$(git config user.email); [ -n "$$n" ] && [ -n "$$e" ] && echo "$$n <$$e>" || echo "bashowl developers <nobody@localhost>")
 
 all: src/bashowl.so
 
@@ -56,15 +52,17 @@ install: all
 	sed -i "s/@COMMANDS@/$$(sed -n "s/ /, /g; s/^BASHOWL_COMMANDS='\(.*\)'.*/\1/p" src/engine.bash)/" $(DESTDIR)$(PREFIX)/share/man/man1/bashowl.1
 	sed -i 's|/usr/share|$(PREFIX)/share|g; s|/usr/lib|$(PREFIX)/lib|g' $(DESTDIR)$(PREFIX)/share/bashowl/bashowl.bash $(DESTDIR)$(PREFIX)/bin/bashowl $(DESTDIR)$(PREFIX)/share/man/man1/bashowl.1
 
-deb: all
-	$(MAKE) install DESTDIR=$(STAGE) PREFIX=/usr
-	install -Dm644 README.md         $(STAGE)/usr/share/doc/bashowl/README.md
-	install -Dm644 debian/copyright  $(STAGE)/usr/share/doc/bashowl/copyright
-	sed 's/@WHO@/$(WHO)/' debian/changelog.in | gzip -9nc > $(STAGE)/usr/share/doc/bashowl/changelog.Debian.gz
-	gzip -9nf $(STAGE)/usr/share/man/man1/bashowl.1
-	mkdir -p $(STAGE)/DEBIAN
-	sed 's/@VERSION@/$(VERSION)-1/; s/@ARCH@/$(ARCH)/; s/@WHO@/$(WHO)/; s/@SIZE@/'$$(du -ks $(STAGE)/usr | cut -f1)'/' debian/control.in > $(STAGE)/DEBIAN/control
-	cd $(STAGE) && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums
-	dpkg-deb --root-owner-group -Zxz --build $(STAGE) build/
+# Built from a copy, because dpkg-buildpackage writes next to the folder it builds.
+deb:
+	rm -rf build/deb && mkdir -p build/deb/bashowl
+	tar -c --exclude=./build --exclude=./.git . | tar -xC build/deb/bashowl
+	cd build/deb/bashowl && dpkg-buildpackage --build=binary --no-sign
+	mv build/deb/bashowl_*.deb build/
 
-.PHONY: all check check-debian check-others check-typing $(TYPING) check-beside $(BESIDE) try install deb
+# On 32 bits too, because Debian still has such systems.
+PACKAGE := package.amd64 package.i386
+check-package: $(PACKAGE)
+$(PACKAGE):
+	python3 tests/package.py $(patsubst package.%,%,$@)
+
+.PHONY: all check check-debian check-others check-typing $(TYPING) check-beside $(BESIDE) try install deb check-package $(PACKAGE)

@@ -1,0 +1,56 @@
+To: submit@bugs.debian.org
+Subject: ITP: bashowl -- shows what a command will do while you type it
+
+Package: wnpp
+Severity: wishlist
+Owner: [NAME] <[ADDRESS]>
+X-Debbugs-Cc: debian-devel@lists.debian.org
+
+* Package name    : bashowl
+  Version         : 0.0
+  Upstream Contact: [NAME] <[ADDRESS]>
+* URL             : https://github.com/bashowl/bashowl
+* License         : GPL-3+
+  Programming Lang: C, Bash
+  Description     : shows what a command will do while you type it
+
+bashowl adds a few lines under the bash prompt that say what the command
+you are typing would do: which files it would overwrite, move, change or
+delete, and how big they are. The preview appears before you press Enter
+and disappears when you do.
+
+It only reads. It never runs the command you are typing, and when it
+cannot be sure it says "no preview" instead of guessing.
+
+It covers rm, mv, cp, chmod, find -delete, sed -i, tar extraction, dd,
+tee, kill, pkill, killall, file redirects, and the git commands that
+throw work away.
+
+Why it is useful: some commands can simulate themselves, such as
+apt-get -s or rsync -n, but rm, mv and cp cannot, and with the others you
+have to remember to ask. bashowl shows the answer without being asked. I
+searched Debian's package names and the WNPP list and found no package
+that does this.
+
+What it cannot do yet: 0.0 is an early prototype. For a command it does
+not know, such as "apt remove", it shows nothing, so silence does not mean
+that a command is harmless. docs/coverage.md in the repository lists
+every command and what works. I will ask for an upload only when it is
+stable and somebody outside the project has reviewed it.
+
+How it works: it is a plugin that bash loads with "enable -f". It uses
+functions inside bash and readline that are not a promised interface, so
+a new bash can break it. The package has tests of its own, which Debian's
+machines can run to notice that early. Installing the package switches nothing
+on; each user adds one line to ~/.bashrc.
+
+How it is tested: the tests make up random commands, compare each preview
+with what the command really does, and type into a real terminal. They
+run on Debian 12, 13 and testing for every change.
+
+I am also the upstream author. I plan to maintain the package in the same
+repository. I am not a Debian Developer, so I will need a sponsor, and
+co-maintainers are welcome.
+
+Much of the code and of the packaging is written with an AI tool, Claude
+Code. I am responsible for all of it.

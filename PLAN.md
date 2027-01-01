@@ -93,12 +93,14 @@ This box is never ticked for good. It comes back with each version.
 
 - [ ] A tag on GitHub builds the packages for amd64 and arm64. It can also be started by hand, to try it before the first release.
   Check: both install in a clean Debian 13, and `lintian` finds no errors or warnings.
-- [ ] A proper Debian source package in `debian/`.
+- [ ] A proper Debian source package in `debian/`. It is there and passes `make check-package`. What is missing is the number of the
+  bug with the intent to package: `lintian` warns until the changelog names it.
   Check: it builds from source in a clean Debian testing without network, `lintian` finds no errors or warnings, and its own test
   (autopkgtest) passes, so that Debian's machines can run it.
 - [x] A manual page, and `bashowl help`.
   Check: `man bashowl` works after installing, and both name every setting and command that exists.
-- [ ] Drafts of the two messages Debian needs, the intent to package and the request for a sponsor, in `docs/debian/`.
+- [ ] Drafts of the two messages Debian needs, the intent to package and the request for a sponsor, in `docs/debian/`. Both are
+  there; what is missing is two links in the request, which open only once the package is on mentors.debian.net.
   Check: they follow Debian's current templates, and every link in them opens.
 - [ ] You: make the key that signs our apt repository, and keep it private.
   Check: only the public half is in this repository.

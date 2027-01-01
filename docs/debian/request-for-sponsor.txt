@@ -1,0 +1,61 @@
+To: submit@bugs.debian.org
+Subject: RFS: bashowl/[VERSION]-1 [ITP] -- shows what a command will do while you type it
+
+Package: sponsorship-requests
+Severity: wishlist
+
+Dear mentors,
+
+I am looking for a sponsor for my package "bashowl":
+
+ * Package name     : bashowl
+   Version          : [VERSION]-1
+   Upstream contact : [NAME] <[ADDRESS]>
+ * URL              : https://github.com/bashowl/bashowl
+ * License          : GPL-3+
+ * Vcs              : https://github.com/bashowl/bashowl
+   Section          : shells
+
+The source builds the following binary packages:
+
+  bashowl - shows what a command will do while you type it
+
+To access further information about this package, please visit the following URL:
+
+  https://mentors.debian.net/package/bashowl/
+
+Alternatively, you can download the package with 'dget' using this command:
+
+  dget -x https://mentors.debian.net/debian/pool/main/b/bashowl/bashowl_[VERSION]-1.dsc
+
+Changes for the initial release:
+
+[THE NEWEST ENTRY OF debian/changelog, WHICH CLOSES THE INTENT TO PACKAGE]
+
+bashowl shows, under the bash prompt, which files the command you are
+typing would delete, overwrite, move or change, before you press Enter. It
+never runs the command, and when it is not sure it says "no preview".
+
+To try it, install the package, open bash and run:
+
+  . /usr/share/bashowl/bashowl.bash
+
+Then type "rm *" in a folder with files in it, without pressing Enter.
+
+What may help a review:
+
+ - It is a plugin that bash loads with "enable -f", and it uses functions
+   inside bash that are not a promised interface. The package's own tests
+   load it into the installed bash and compare previews with real runs.
+ - Installing it switches nothing on, and it has no maintainer scripts.
+ - It does not use the network.
+ - Somebody outside the project has reviewed it: [LINK TO THE REVIEW]
+ - Much of the code and of the packaging is written with an AI tool,
+   Claude Code. I am responsible for all of it.
+
+I would like it to be part of Debian 14 if it is good enough by then. A
+first upload to experimental is fine too.
+
+Regards,
+-- 
+  [NAME]

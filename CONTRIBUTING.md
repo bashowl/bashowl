@@ -49,7 +49,7 @@ read only when somebody types that command. Here is how `tee` was added:
    #   $ echo hi | tee /dev/null
    ```
 
-   `options` get a preview, and `declined` ones a "no preview" with a reason. An option that needs a word after it comes with one, as in
+   `options` get a preview, and `declined` ones a "no preview" with a reason (`none` when there are none). An option that needs a word after it comes with one, as in
    `-C old`. A long list goes on in the next line, with four more spaces. `folder` makes the sample folder for the examples. Under each
    example stand the rows it shows, or nothing when it shows nothing.
 
@@ -68,17 +68,20 @@ read only when somebody types that command. Here is how `tee` was added:
    | `make` | files that would appear | creates ... |
    | `chg` | files that would change, with `what` saying how | changes ... |
    | `moved` | pairs: from, to | moves ... to ... |
+   | `back` | pairs: a file, the name its old version gets | keeps the old ... as ... |
    | `warn`, `note` | sentences: important, less important | as written |
    | `why` | you can't be sure | no preview: ... |
 
    Start with `_owl_words "$@" && _owl_only LETTERS LONG-OPTIONS || return`. The first part turns the words into names, the
    way bash would. The second part stops with "not covered yet" when it meets an option you don't handle.
    When an option takes a word with it, as `-m 700` does, use `_owl_all "$@" && _owl_options LETTERS LONG-OPTIONS "${reply[@]}"` instead; `mkdir` shows how.
+   When you want the long names, and options take values, as in `-t old` or `--suffix=.x`, use `_owl_getopt 't:/target-directory: S:/suffix: f/force' "$@" || return`
+   instead, as `mv` does. It reads them as the command itself does, also shortened or written together, and `flags` then holds the long names.
    For a command that would end with an error, call `_owl_fails "why it fails"`. It is called without words too, which mostly is an error.
    Declare every variable `local`. To use a function from another rule, call `_owl_load` with its name first, as `cp` does with `mv`.
 
    Permissions are checked for you afterwards, in `_owl_allowed` in `src/engine.bash`. If your command puts a new file in the place of an
-   old one, as `mv` does, instead of writing into it, set `needs=folder`. When your function has checked by itself that every file in `chg` may be changed, as `chmod` does, set `needs=checked`. For more, add a function `_owl_tee_allowed`; `rm` has one.
+   old one, as `mv` does, instead of writing into it, set `needs=folder`, or `swap[path]=1` for just that file, and if only the owner of a file may do it, as with `shred`, `needs=owner`. When your function has checked by itself that every file in `chg` may be changed, as `chmod` does, set `needs=checked`. For more, add a function `_owl_tee_allowed`; `rm` has one.
 
 3. **Teach the test** to make up such commands: add a part to `one_cmd()` in `tests/truth.py`. `options()` picks options, `names()` picks files,
    often the same one twice or a folder with what is in it, and `mix()` puts them in any order. Include the odd cases: files that

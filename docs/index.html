@@ -85,8 +85,8 @@ header .logo{margin-right:auto;display:flex}header .logo img{display:block;heigh
 <section class="band" id="what"><div class="in">
 <h2>It knows the commands that hurt when you get them wrong</h2>
 <table class="cover"><tbody>
-<tr><td><code>rm</code>, <code>find -delete</code>, <code>git clean</code></td><td>Every file that would go, and how big they are</td></tr>
-<tr><td><code>mv</code>, <code>cp</code>, <code>&gt; file</code>, <code>tee</code>, <code>dd</code></td><td>What would be overwritten, moved or created</td></tr>
+<tr><td><code>rm</code>, <code>rmdir</code>, <code>shred</code>, <code>find -delete</code>, <code>git clean</code></td><td>Every file that would go, and how big they are</td></tr>
+<tr><td><code>mv</code>, <code>cp</code>, <code>ln</code>, <code>install</code>, <code>&gt; file</code>, <code>tee</code>, <code>dd</code></td><td>What would be overwritten, moved or created</td></tr>
 <tr><td><code>sed -i</code></td><td>How many lines change, with the first one before and after</td></tr>
 <tr><td><code>chmod</code>, <code>chown</code>, <code>tar</code></td><td>Which files change, and which ones an archive would replace or create</td></tr>
 <tr><td><code>git reset --hard</code>, <code>git checkout --</code>, <code>git branch -D</code></td><td>The edits and commits you would lose</td></tr>
@@ -102,10 +102,10 @@ header .logo{margin-right:auto;display:flex}header .logo img{display:block;heigh
 </style>
 <section class="band zone" id="where"><div class="in">
 <h2>Where it stands: an early prototype that already works</h2>
-<div class="nums"><div><b>8,501 of 8,501</b><p>previews on Debian, Ubuntu and Fedora matched what the command then really did. The commands were made up at random and run in scratch folders, mostly as an ordinary user.</p></div>
-<div><b>1,453</b><p>more times it said “no preview” instead of guessing. Making that number smaller is most of the work ahead.</p></div>
-<div><b>About 7 ms</b><p>from your last key to the preview. Typing itself feels no different.</p></div></div>
-<ul class="not"><li>Previews for <code>rm</code>, <code>find -delete</code> and <code>git clean</code> are 1,624 of these. GitHub repeats all of it, inside containers, for every change somebody proposes.</li>
+<div class="nums"><div><b>10,399 of 10,399</b><p>previews on Debian, Ubuntu and Fedora matched what the command then really did. The commands were made up at random and run in scratch folders, mostly as an ordinary user.</p></div>
+<div><b>1,559</b><p>more times it said “no preview” instead of guessing. Making that number smaller is most of the work ahead.</p></div>
+<div><b>About 11 ms</b><p>from your last key to the preview. Typing itself feels no different.</p></div></div>
+<ul class="not"><li>Previews for commands that delete, such as <code>rm</code> and <code>find -delete</code>, are 2,367 of these. GitHub repeats all of it, inside containers, for every change somebody proposes.</li>
 <li>It works next to bash-completion, fzf, starship and bash-preexec. With ble.sh it shows nothing yet, because ble.sh draws the line itself.</li>
 <li>Loops, conditions and some options aren't covered yet. Keep your backups.</li></ul>
 </div></section>

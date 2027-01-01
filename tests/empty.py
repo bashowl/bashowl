@@ -18,7 +18,8 @@ from live import SRC, T
 TOOL = shutil.which('docker' if not os.getuid() else 'podman') or shutil.which('docker') or sys.exit('This needs podman or docker.')
 EMPTY, ALL, REFUSED = '$x is empty here', 'this is your entire system', 'rm refuses to delete / itself'
 NOT_YOURS = 'no preview: you may not change what is in /'
-WHOLE = [EMPTY, 'includes top-level system folders: /boot', 'deletes at least ']
+# a container has /dev, /proc and more attached
+WHOLE = [EMPTY, 'includes top-level system folders: /boot', 'what is on the disks attached at /', 'deletes at least ', 'disks or folders are attached at /']
 FILES = 'a.log build theirs'  # all in /home/me, except "theirs", which is /srv/theirs and belongs to root
 
 # What is typed, the rows (how each one starts), and what is left of FILES afterwards. x is not set and y is set to nothing.
@@ -42,10 +43,11 @@ BOTH = [
 CASES = {
     'me': BOTH
     + [
-        ('rm -rf $x/*', [EMPTY, NOT_YOURS], 'theirs'),
-        ('rm -rf --no-preserve-root $x/', [EMPTY, NOT_YOURS], 'theirs'),
-        ('rm -rf --no-preserve-root a.log $x/', [EMPTY, NOT_YOURS], 'theirs'),
-        ('rm -rf $x/srv', [EMPTY, NOT_YOURS], FILES),
+        ('rm -rf $x/*', [EMPTY, 'includes top-level system folders: /boot', NOT_YOURS], 'theirs'),
+        ('rm -rf --no-preserve-root $x/', [EMPTY, ALL, NOT_YOURS], 'theirs'),
+        ('rm -rf --no-preserve-root a.log $x/', [EMPTY, ALL, NOT_YOURS], 'theirs'),
+        ('rm -rf $x/srv', [EMPTY, 'includes top-level system folders: /srv', NOT_YOURS], FILES),
+        ('rm -rf ~', ['this is your whole home folder', NOT_YOURS + 'home'], 'theirs'),  # rm can't delete the folder itself, but empties it
     ],
     'root': BOTH
     + [

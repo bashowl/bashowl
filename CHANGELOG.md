@@ -12,6 +12,13 @@ New:
   replaced old.tar, and `--remove-files` nothing about what it deletes. Where the tar of Ubuntu and Fedora does something else than Debian's,
   the answer is "no preview".
 - `bashowl help` and a manual page, `man bashowl`. Both name every setting and every command with a preview.
+- Previews for `ln`, `install`, `rmdir`, `unlink` and `shred`. `ln -s` says when the link leads nowhere.
+- `mv`, `cp` and `rm` with every option in their manual pages, among them `-b`, `-u`, `-t`, `-T`, `cp --parents`, `cp -l` and `mv --exchange`.
+  Backups get a line of their own: "keeps the old b.log as b.log~". Options may be shortened, as in `--rec`.
+- `rm -r` warns when a disk is attached inside the folder, because what is on it goes too.
+- `cp` and `install` warn when a program loses its setuid bit.
+- `rm d/*` in a folder with 100,000 files took over 5 seconds and showed nothing. Now it takes about 0.2: it looks at the first names and
+  says "at least". `mv`, `cp`, `install`, `ln`, `rmdir`, `unlink` and `shred` say "no preview" when there are more than 1,500 names.
 
 Settings and explain:
 
@@ -26,6 +33,13 @@ Wrong previews that are fixed:
 - `chmod 600 a.log; echo hi >> b.log` said "changes the end of 2 files". Each kind of change now has its own row.
 - `sudo rm /root/x` said that /root/x does not exist, when you only may not look inside /root. It now gets "no preview".
 - `touch .//new` said that it creates /new. The row now names the file without the slash.
+- `rm -r folder` where a disk is attached inside: the preview showed the folder as gone. It stays, and rm ends with an error. In Ubuntu 22.04
+  rm also has a bug there and leaves out the file after an empty disk. The preview says which one.
+- `rm -rf ~` and `rm -rf /etc`, typed by an ordinary user, said only "no preview". The warning that this is your home or a system folder now
+  stands above it.
+- `tar xf a.tar --backup` got the name of the old file wrong when the archive had numbered backups in it. It now gets "no preview".
+- `rm --no-p /` is an error, because rm wants `--no-preserve-root` written out.
+- `cp -rn src other && ...`: some versions call it an error when files are left alone. The preview didn't say so for folders.
 - `find . -delete -name '*.log'` deletes everything, because find reads its words in order. The preview named only the logs. Also
   fixed: `-delete` used twice, `-prune`, `-print`, a missing folder, and `find ./ -delete`.
 - `rm -d build/* build` deletes `build` too, once it is empty. The preview said rm would refuse.

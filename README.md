@@ -34,8 +34,8 @@ with `make deb`, which needs `debhelper`. `bashowl off` turns it off in one term
 
 | You type | It shows |
 |---|---|
-| `rm`, `find ... -delete`, `git clean` | every file that would go, and how big they are |
-| `mv`, `cp`, `> file`, `tee`, `dd of=` | what would be overwritten, moved or created |
+| `rm`, `rmdir`, `unlink`, `shred`, `find ... -delete`, `git clean` | every file that would go, and how big they are |
+| `mv`, `cp`, `install`, `ln`, `> file`, `tee`, `dd of=` | what would be overwritten, moved or created, where backups go, and whether a link leads nowhere |
 | `sed -i` | how many lines change, with the first one before and after |
 | `chmod`, `chown`, `chgrp` | whose permissions, owner or group change, with a warning when everybody may write to a file |
 | `touch`, `mkdir`, `mktemp`, `mkfifo`, `mknod` | what would be created, or that it is there already |
@@ -47,7 +47,7 @@ with `make deb`, which needs `debhelper`. `bashowl off` turns it off in one term
 <!-- made by make lists: numbers -->
 
 Our list has 838 commands: all that a standard Debian 13 installs, and 38 more. 368 of them change nothing,
-so showing nothing is right. Of the other 470, none are complete, 27 are previewed but not with every option, and 443 show
+so showing nothing is right. Of the other 470, none are complete, 32 are previewed but not with every option, and 438 show
 nothing yet. [docs/coverage.md](docs/coverage.md) has them all.
 
 <!-- end -->
@@ -72,18 +72,18 @@ These are the numbers for the code as it is now:
 
 | System | bash | Exactly right | Of these, deletions | Said "no preview" |
 |---|---|---|---|---|
-| Debian 12 | 5.2.15 | 1,414 of 1,414 | 279 | 245 |
-| Debian 13 | 5.2.37 | 1,412 of 1,412 | 253 | 247 |
-| Debian testing | 5.3.15 | 1,419 of 1,419 | 293 | 240 |
-| Ubuntu 22.04 | 5.1.16 | 1,424 of 1,424 | 250 | 235 |
-| Ubuntu 24.04 | 5.2.21 | 1,426 of 1,426 | 262 | 233 |
-| Fedora 45 | 5.3.15 | 1,406 of 1,406 | 287 | 253 |
+| Debian 12 | 5.2.15 | 1,727 of 1,727 | 400 | 266 |
+| Debian 13 | 5.2.37 | 1,720 of 1,720 | 366 | 273 |
+| Debian testing | 5.3.15 | 1,745 of 1,745 | 401 | 248 |
+| Ubuntu 22.04 | 5.1.16 | 1,733 of 1,733 | 397 | 260 |
+| Ubuntu 24.04 | 5.2.21 | 1,738 of 1,738 | 405 | 255 |
+| Fedora 45 | 5.3.15 | 1,736 of 1,736 | 398 | 257 |
 
-Deletions are `rm`, `find -delete` and `git clean`. About a third of all commands come from a fixed list of old mistakes, and the rest are random.
+Deletions are `rm`, `rmdir`, `unlink`, `shred`, `find -delete` and `git clean`. Almost half of all commands come from a fixed list of old mistakes, and the rest are random.
 [The latest runs](https://github.com/bashowl/bashowl/actions/workflows/check.yml) show their own numbers, which differ a little each time.
 
 On each system, every run also types into a real terminal: previews and everyday keys, 42 setups with options, traps and prompts of their own, 900 random
-keys next to a plain bash, the tools named above, empty variables with `rm`, and what `rm` really asks.
+keys next to a plain bash, the tools named above, empty variables with `rm`, what `rm` really asks, and folders where a disk is attached.
 
 `make check` is the short version for your own computer. It takes 15 seconds and leaves out commands that delete files.
 
@@ -92,7 +92,7 @@ keys next to a plain bash, the tools named above, empty variables with `rm`, and
 - For a command it doesn't know, such as `sudo apt remove`, it shows nothing. So an empty screen does not mean the command is harmless.
 - There may be wrong previews nobody has found yet. [docs/coverage.md](docs/coverage.md) lists the ones we know of, and every
   command with what works.
-- Not covered yet: loops, `if`, brackets, here-documents, and options such as `cp -u` and `mv -b`.
+- Not covered yet: loops, `if`, brackets, here-documents, and some options, such as `cp --reflink` and `truncate -o`.
 - In `a && b`, both parts are judged on your files as they are now.
 - It stops counting at 5,000 files and says "at least".
 - With [ble.sh](https://github.com/akinomyoga/ble.sh) it shows nothing, because ble.sh draws the line itself. `bashowl status` says so.

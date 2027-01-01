@@ -1074,7 +1074,7 @@ _owl_chmod_one() {
   fi
   [[ ${been[$ino]} ]] && return                                            # once more, with the same mode: nothing new
   old=${now[$ino]:-$m}; [[ $t == d ]] && key=1
-  if [[ $opts == *h* && $link ]]; then new=$old
+  if [[ $opts == *h* && $link ]]; then [[ $t == d ]] || return; new=$old      # the link stays as it is, and so does what it leads to
   elif [[ $me != 0 && $u != "$me" ]]; then (( theirs++ )) || their=$p; new=$old
   else
     if [[ ! ${done[$key,$old]} ]]; then

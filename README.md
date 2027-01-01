@@ -37,7 +37,9 @@ with `make deb`, which needs `debhelper`. `bashowl off` turns it off in one term
 | `rm`, `find ... -delete`, `git clean` | every file that would go, and how big they are |
 | `mv`, `cp`, `> file`, `tee`, `dd of=` | what would be overwritten, moved or created |
 | `sed -i` | how many lines change, with the first one before and after |
-| `chmod` | what changes, with a warning for 777 |
+| `chmod`, `chown`, `chgrp` | whose permissions, owner or group change, with a warning when everybody may write to a file |
+| `touch`, `mkdir`, `mktemp`, `mkfifo`, `mknod` | what would be created, or that it is there already |
+| `truncate` | how much would be cut off |
 | `tar x` | which existing files the archive would replace |
 | `git reset --hard`, `git checkout --`, `git restore`, `git branch -D` | the edits or commits that would be lost |
 | `kill`, `pkill`, `killall` | which programs would stop |
@@ -45,7 +47,7 @@ with `make deb`, which needs `debhelper`. `bashowl off` turns it off in one term
 <!-- made by make lists: numbers -->
 
 Our list has 838 commands: all that a standard Debian 13 installs, and 38 more. 368 of them change nothing,
-so showing nothing is right. Of the other 470, none are complete, 19 are previewed but not with every option, and 451 show
+so showing nothing is right. Of the other 470, none are complete, 27 are previewed but not with every option, and 443 show
 nothing yet. [docs/coverage.md](docs/coverage.md) has them all.
 
 <!-- end -->

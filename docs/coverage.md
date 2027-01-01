@@ -6,12 +6,12 @@ Every command a standard Debian 13 installs, what kind of command it is, and whe
 
 | Kind | What it means | yes | partly | no |
 |---|---|---|---|---|
-| 1 | Changes things, and reading shows what | 0 | 9 | 243 |
+| 1 | Changes things, and reading shows what | 0 | 17 | 235 |
 | 2 | Can be asked to simulate | 0 | 0 | 5 |
 | 3 | Can be looked up | 0 | 3 | 49 |
 | 4 | Only reads, or changes only this shell | 368 | 0 | 0 |
 | 5 | Runs other code, or does what you decide inside it | 0 | 4 | 119 |
-| | **All 800** | **368** | **16** | **416** |
+| | **All 800** | **368** | **24** | **408** |
 
 <!-- end -->
 
@@ -28,8 +28,8 @@ None at the moment.
 When you find another, write it here, or better, fix it and add a line to `KNOWN` in tests/truth.py, so that every run tries it.
 
 The random part of `make check` and `make check-debian` makes up options in any order, the same file twice, a folder together with what is
-in it, links, and several `<` and `>` in one line. It finds only what it makes up. It doesn't yet try files of other users,
-or commands that depend on what an earlier part of the line did.
+in it, links, and several `<` and `>` in one line. It finds only what it makes up. Files of other users, `sudo` and a root shell it tries only for
+`chmod`, `chown`, `chgrp`, `touch`, `mkdir`, `mktemp`, `mkfifo`, `mknod` and `truncate`. It doesn't yet try commands that depend on what an earlier part of the line did.
 
 ## Known silence that misleads
 
@@ -134,11 +134,11 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `chcpu` | util-linux | 1 | no |  |
 | `chfn` | passwd | 1 | no |  |
 | `chgpasswd` | passwd | 1 | no |  |
-| `chgrp` | coreutils | 1 | no |  |
+| `chgrp` | coreutils | 1 | partly | every option; still to come with 0.6: behind sudo -u and the like; links inside a folder with -R -H are declined |
 | `chmem` | util-linux | 1 | no |  |
-| `chmod` | coreutils | 1 | partly | --reference, -h, -H, -L and -P are declined |
+| `chmod` | coreutils | 1 | partly | every option; still to come with 0.6: behind sudo -u and the like, and warnings for system folders |
 | `choom` | util-linux | 3 | no | or runs a command with these settings |
-| `chown` | coreutils | 1 | no |  |
+| `chown` | coreutils | 1 | partly | every option; still to come with 0.6: behind sudo -u and the like, and warnings for system folders; links inside a folder with -R -H are declined |
 | `chpasswd` | passwd | 1 | no |  |
 | `chroot` | coreutils | 5 | no |  |
 | `chrt` | util-linux | 3 | no | or runs a command with these settings |
@@ -455,9 +455,9 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `mcookie` | util-linux | 4 | yes |  |
 | `md5sum` | coreutils | 4 | yes |  |
 | `mdig` | bind9-dnsutils | 4 | yes |  |
-| `mkdir` | coreutils | 1 | no |  |
+| `mkdir` | coreutils | 1 | partly | every option; still to come with 0.6: behind sudo -u and the like |
 | `mke2fs` | e2fsprogs | 1 | no | -n only simulates |
-| `mkfifo` | coreutils | 1 | no |  |
+| `mkfifo` | coreutils | 1 | partly | every option; still to come with 0.6: behind sudo -u and the like |
 | `mkfs` | util-linux | 1 | no |  |
 | `mkfs.bfs` | util-linux-extra | 1 | no |  |
 | `mkfs.cramfs` | util-linux-extra | 1 | no |  |
@@ -467,9 +467,9 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `mkfs.minix` | util-linux-extra | 1 | no |  |
 | `mkhomedir_helper` | libpam-modules-bin | 1 | no |  |
 | `mklost+found` | e2fsprogs | 1 | no |  |
-| `mknod` | coreutils | 1 | no |  |
+| `mknod` | coreutils | 1 | partly | every option; still to come with 0.6: behind sudo -u and the like |
 | `mkswap` | util-linux | 1 | no |  |
-| `mktemp` | coreutils | 1 | no |  |
+| `mktemp` | coreutils | 1 | partly | every option; still to come with 0.6: behind sudo -u and the like |
 | `modinfo` | kmod | 4 | yes |  |
 | `modprobe` | kmod | 3 | no | -n only simulates |
 | `more` | util-linux | 4 | yes |  |
@@ -746,7 +746,7 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `tload` | procps | 4 | yes |  |
 | `toe` | ncurses-bin | 4 | yes |  |
 | `top` | procps | 4 | yes |  |
-| `touch` | coreutils | 1 | no |  |
+| `touch` | coreutils | 1 | partly | every option; still to come with 0.6: behind sudo -u and the like |
 | `tput` | ncurses-bin | 4 | yes |  |
 | `tr` | coreutils | 4 | yes |  |
 | `traceproto` | traceroute | 4 | yes |  |
@@ -759,7 +759,7 @@ When a file has two names (a hard link), writing to one changes both. The previe
 | `trap` | bash (built in) | 4 | yes | changes only this shell |
 | `troff` | groff-base | 4 | yes |  |
 | `true` | coreutils | 4 | yes |  |
-| `truncate` | coreutils | 1 | no |  |
+| `truncate` | coreutils | 1 | partly | every option but -o; still to come with 0.6: behind sudo -u and the like |
 | `tset` | ncurses-bin | 1 | no |  |
 | `tsort` | coreutils | 4 | yes |  |
 | `tty` | coreutils | 4 | yes |  |

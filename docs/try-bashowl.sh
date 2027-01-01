@@ -541,8 +541,63 @@ _owl_only() {
   done
 }
 
+# _owl_options SHORT LONG words... : reads options the way getopt does, for commands where an option takes a word with it. The words are
+# already expanded. SHORT is as in getopt, "cm:v". LONG names the letter each long option stands for, "mode/m: verbose/v context/Z::".
+# opts gets the letters in the order they were given, val[x] the word that came with x, and args the rest.
+_owl_options() {
+  local s=$1 l=$2 w f k h only= need=; shift 2; args=() opts= val=()
+  for w in "$@"; do
+    if [[ $need ]]; then val[$need]=$w need=
+    elif [[ $only || $w != -?* ]]; then args+=("$w")
+    elif [[ $w == -- ]]; then only=1
+    elif [[ $w == --* ]]; then
+      f=${w%%=*} k= h=; for h in $l help/- version/-; do                 # a long option may be cut short, as long as only one fits
+        [[ --$h == "$f"/* ]] && { k=${h##*/}; break; }
+        [[ --$h == "$f"* ]] && { [[ $k && $k != "${h##*/}" ]] && { k='!'; break; }; k=${h##*/}; }
+      done
+      case $k in
+        '' | '!') _owl_fails "$cmd stops with an error: it reads $w as an option"; return 1 ;;
+        -) last=ok; return 1 ;;                                          # --help and --version only print
+        ?::) val[${k:0:1}]= ; [[ $w == *=* ]] && val[${k:0:1}]=${w#*=} ;;
+        ?:) if [[ $w == *=* ]]; then val[${k:0:1}]=${w#*=}; else need=${k:0:1}; fi ;;
+        *) [[ $w == *=* ]] && { _owl_fails "$cmd stops with an error: ${w%%=*} takes no value"; return 1; } ;;
+      esac
+      opts+=${k:0:1}
+    else
+      for (( f = 1; f < ${#w}; f++ )); do
+        k=${w:f:1}
+        if [[ $s != *"$k"* || $k == : ]]; then _owl_fails "$cmd stops with an error: it reads $w as an option"; return 1; fi
+        opts+=$k; [[ $s == *"$k:"* ]] || continue
+        if [[ ${w:f+1} ]]; then val[$k]=${w:f+1}; else need=$k; fi; break
+      done
+    fi
+  done
+  [[ ! $need ]] || { _owl_fails "$cmd stops with an error: -$need needs a word after it"; return 1; }
+}
+_owl_twice() { # letter : for an option whose every word is checked, while only the last one counts
+  [[ ${opts//[!$1]/} == ??* ]] && why="the same option twice is not covered yet"
+}
+# Expands all words into reply. Of a wildcard that fits more names than we count it keeps only the first, unless one could be an option.
+_owl_all() {
+  local w all=() IFS=/
+  for w in "$@"; do
+    _owl_expand "$w" || return
+    if (( ${#reply[@]} > BASHOWL_LIMIT )) && [[ "/${reply[*]}" != */-* ]]; then reply=("${reply[@]:0:BASHOWL_LIMIT+1}"); fi
+    all+=("${reply[@]}")
+  done
+  reply=("${all[@]}")
+}
+
+_owl_enough() { # looks at no more names than we count
+  (( ${#args[@]} > BASHOWL_LIMIT )) && { args=("${args[@]:0:BASHOWL_LIMIT}"); more=1 last=maybe; }
+}
 _owl_fails() { note+=("$1"); last=fail; }                              # the command would end with an error
+_owl_hidden() { # a name that seems not to be there: or may you only not look? Then nobody knows
+  local d=$1; while [[ ! -e $d && $d == */* ]]; do d=${d%/*}; [[ -d ${d:-/} && ! -x ${d:-/} ]] && { why="you may not look inside ${d:-/}"; return; }; done
+  return 1
+}
 _owl_missing() { # a name that is not there: is it a pattern that matched nothing?
+  _owl_hidden "$1" && return
   if [[ ! $1 ]]; then _owl_fails "an empty name does not exist"; elif [[ $1 == *[*?[]* ]]; then _owl_fails "nothing matches $1"; else _owl_fails "$1 does not exist"; fi
 }
 _owl_empty() { [[ -z $(find "$1" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null) ]]; }
@@ -569,6 +624,15 @@ _owl_once() {
   for p in "${d[@]}"; do real[$p]=${r[i++]%/}; done
   for p in "$@"; do _owl_split "$p"; q=${real[$q]}${p:+/$p}; keys+=("$q"); [[ ${seen[/$q]} ]] || reply+=("$1"); seen[/$q]=1; shift; done
 }
+# The full path behind every name, with all links followed, into real.
+_owl_real() {
+  local p; real=(); (( $# )) || return 0
+  readarray -d '' -t real < <(realpath -mz -- "$@" 2>/dev/null)
+  if (( ${#real[@]} != $# )); then                                         # realpath refuses an empty name
+    real=(); for p in "$@"; do real+=("${p:-/}"); done; readarray -d '' -t real < <(realpath -mz -- "${real[@]}" 2>/dev/null)
+  fi
+  (( ${#real[@]} == $# )) || { why="these names could not be looked up"; return 1; }
+}
 _owl_plain() { # name key : is the name written without going through a link or ..? here is the current folder
   local l=$1 s=$here; while [[ $l == ../* ]]; do l=${l#../} s=${s%/*}; done; l=${l#./}; l=${l%"${l##*[!/]}"}; [[ $l == /* ]] || l=$s/$l
   [[ $l == "$2" ]]
@@ -590,13 +654,13 @@ _owl_load() { # name : reads its rule, once. What is not a letter, digit or _ be
 
 # An ordinary user may not change everything. When a command would hit such a file, say so: how far it gets is hard to tell.
 # n says how long each list was before this command, so that it only looks at what this one added. A rule can add its own check,
-# and says in needs what it takes to change a file: folder (a new file takes its place), owner, or nothing for writing into the file itself.
-# With "either" it writes into the file, or replaces it where it may not.
+# and says in needs what it takes to change a file: folder (a new file takes its place), or nothing for writing into the file itself.
+# With "checked" the rule has looked at all of chg by itself. With "either" it writes into the file, or replaces it where it may not.
 _owl_allowed() {
   local p d in=("${del[@]:n[0]}" "${make[@]:n[2]}" "${moved[@]:n[4]}") self=(); local -A seen=()
   case $needs in
     folder) in+=("${over[@]:n[1]}" "${chg[@]:n[3]}") ;;
-    owner) for p in "${chg[@]:n[3]}"; do [[ -O $p ]] || { why="$p belongs to someone else"; return; }; done ;;
+    checked) self=("${over[@]:n[1]}") ;;
     *) self=("${over[@]:n[1]}" "${chg[@]:n[3]}") ;;
   esac
   for p in "${self[@]}"; do
@@ -614,6 +678,7 @@ _owl_allowed() {
 
 # ---- 3. Walking the line --------------------------------------------------------------------------------
 
+_owl_mark() { local i; for (( i = ${#ways[@]}; i < ${#chg[@]}; i++ )); do ways[i]=$what; done; }   # each name in chg keeps its own what
 _owl_count() { count=$(( ${#del[@]} + ${#over[@]} + ${#make[@]} + ${#chg[@]} + ${#moved[@]} + ${#warn[@]} )); }
 
 _owl_command() { # separator words... : one command from the line
@@ -680,7 +745,7 @@ _owl_command() { # separator words... : one command from the line
   [[ ! $why && ! $root ]] && (( EUID )) && { _owl_allowed; [[ ! $why && $rule ]] && declare -F "${rule}_allowed" >/dev/null && "${rule}_allowed"; }
   [[ $why ]] && return
   [[ $neg ]] && case $last in ok) last=fail ;; fail) last=ok ;; esac
-  m=(${#del[@]} ${#over[@]} ${#make[@]} ${#chg[@]} ${#moved[@]} ${#warn[@]} ${#note[@]})
+  _owl_mark; m=(${#del[@]} ${#over[@]} ${#make[@]} ${#chg[@]} ${#moved[@]} ${#warn[@]} ${#note[@]})
   for (( i = 0; i < ${#redir[@]}; i += 2 )); do _owl_redirect "${redir[i]}" "${redir[i+1]}"; [[ $why || $dead ]] && return; done
   _owl_count; (( count > before )) && (( steps++ ))
 }
@@ -717,18 +782,18 @@ _owl_redirect() { # operator word
   [[ $unnamed ]] && (( m[0] + m[3] > n[0] + n[3] )) && { why="$cmd may change $w too"; return; }
   opened+=("$w") how+=("$op")
   if [[ ! -e $w ]]; then make+=("$w")
-  elif [[ $op == '>>' ]]; then chg+=("$w"); what='the end of'
+  elif [[ $op == '>>' ]]; then chg+=("$w"); what='the end of'; _owl_mark
   elif [[ -o noclobber && $op != *'|' ]]; then _owl_dead "noclobber is on and $w exists"
   else over+=("$w"); note+=("> empties the file first"); fi
 }
 _owl_dead() { # reason : bash cannot open the file, so the whole command never starts
-  del=("${del[@]:0:n[0]}" "${del[@]:m[0]}") over=("${over[@]:0:n[1]}" "${over[@]:m[1]}") make=("${make[@]:0:n[2]}" "${make[@]:m[2]}") chg=("${chg[@]:0:n[3]}" "${chg[@]:m[3]}")
+  del=("${del[@]:0:n[0]}" "${del[@]:m[0]}") over=("${over[@]:0:n[1]}" "${over[@]:m[1]}") make=("${make[@]:0:n[2]}" "${make[@]:m[2]}") chg=("${chg[@]:0:n[3]}" "${chg[@]:m[3]}") ways=("${ways[@]:0:n[3]}" "${ways[@]:m[3]}")
   moved=("${moved[@]:0:n[4]}" "${moved[@]:m[4]}") warn=("${warn[@]:0:n[5]}" "${warn[@]:m[5]}") note=("${note[@]:0:n[6]}" "${note[@]:m[6]}")
   _owl_fails "$1, so ${cmd:-this} will not run"; dead=1
 }
 
 _owl_main() {
-  local seg=() args=() flags=() reply=() found=() del=() over=() make=() chg=() moved=() warn=() note=() empty=() old=() new=()
+  local seg=() args=() flags=() reply=() found=() del=() over=() make=() chg=() ways=() moved=() warn=() note=() empty=() old=() new=()
   local -A kind=() size=()
   local w IFS=$' \t\n' mine=                                         # words are still split with your own IFS
   for w in find stat diff sed tar git lsblk realpath ps pgrep command_not_found_handle; do
@@ -782,19 +847,20 @@ _owl_line() { # colour verb path...
   (( files )) && { s+=" $files file"; (( files > 1 )) && s+=s; }
   (( files && dirs )) && s+=" and"
   (( dirs )) && { s+=" $dirs folder"; (( dirs > 1 )) && s+=s; }
-  [[ $verb != creates ]] && (( bytes )) && { _owl_human $bytes; s+=" ($human)"; }
+  [[ $verb != creates && $verb != cuts* ]] && (( bytes )) && { _owl_human $bytes; s+=" ($human)"; }
   s+=":"
   for p in "${@:1:5}"; do p=${p#./}; [[ -n $HOME && $HOME != / && $p == "$HOME"/* ]] && p="~/${p#"$HOME"/}"; s+=" $p "; done
   (( $# > 5 )) && s+=" and $(( $# - 5 )) more"
   _owl_say "$c" "${s% }"
 }
 _owl_print() {
-  local w i s
+  local w i s now later left
   if [[ $BASHOWL_RAW ]]; then                                   # for the tests
     [[ $why ]] && { printf 'why\t%s\n' "$why"; return; }
     for w in "${del[@]}"; do printf 'del\t%s\n' "$w"; done; for w in "${over[@]}"; do printf 'over\t%s\n' "$w"; done
-    for w in "${make[@]}"; do printf 'make\t%s\n' "$w"; done; for w in "${chg[@]}"; do printf 'chg\t%s\n' "$w"; done
+    for w in "${make[@]}"; do printf 'make\t%s\n' "$w"; done; for i in "${!chg[@]}"; do printf 'chg\t%s\t%s\n' "${chg[i]}" "${ways[i]}"; done
     for (( i = 0; i < ${#moved[@]}; i += 2 )); do printf 'move\t%s\t%s\n' "${moved[i]}" "${moved[i+1]}"; done
+    (( more )) && printf 'more\n'
     for w in "${note[@]}"; do printf 'note\t%s\n' "$w"; done; for w in "${warn[@]}"; do printf 'warn\t%s\n' "$w"; done; return
   fi
   [[ $why == quiet ]] && return
@@ -805,36 +871,94 @@ _owl_print() {
   elif (( ${#moved[@]} )); then _owl_say p "moves $(( ${#moved[@]} / 2 )) items to ${moved[1]%/*}/"; fi
   _owl_line r overwrites "${over[@]}"
   _owl_line g creates "${make[@]}"
-  if (( lines )); then
-    s="changes $lines line"; (( lines > 1 )) && s+=s; s+=" in ${#chg[@]} file"; (( ${#chg[@]} > 1 )) && s+=s
-    _owl_say y "$s: ${chg[*]:0:5}"
-    (( ${#old[@]} )) && _owl_say r "  - ${old[0]}"; (( ${#new[@]} )) && _owl_say g "  + ${new[0]}"
-  elif [[ $what == throws* ]]; then _owl_line r "$what" "${chg[@]}"
-  else _owl_line y "changes $what" "${chg[@]}"; fi
+  while (( ${#chg[@]} )); do                                               # one row for each kind of change
+    what=${ways[0]} now=() later=() left=()
+    for i in "${!chg[@]}"; do if [[ ${ways[i]} == "$what" ]]; then now+=("${chg[i]}"); else later+=("${chg[i]}") left+=("${ways[i]}"); fi; done
+    chg=("${later[@]}") ways=("${left[@]}")
+    if [[ $what == 'the text of' ]] && (( lines )); then
+      s="changes $lines line"; (( lines > 1 )) && s+=s; s+=" in ${#now[@]} file"; (( ${#now[@]} > 1 )) && s+=s
+      _owl_say y "$s: ${now[*]:0:5}"
+      (( ${#old[@]} )) && _owl_say r "  - ${old[0]}"; (( ${#new[@]} )) && _owl_say g "  + ${new[0]}"
+    elif [[ $what == @(throws|cuts|empties)* ]]; then _owl_line r "$what" "${now[@]}"
+    else _owl_line y "changes $what" "${now[@]}"; fi
+  done
   for w in "${note[@]:0:3}"; do _owl_say d "$w"; done
 }
 END_OF_THIS_PART
 }
 file_rules() { # folder : one file for each command
+cat > "$1/chgrp.bash" <<'END_OF_THIS_PART' || return
+# chgrp: gives files another group
+# kind: 1
+# options: -R, -c, -v, -f, -h, -H, -L, -P, --recursive, --changes, --verbose, --silent, --quiet, --dereference, --no-dereference,
+#     --preserve-root, --no-preserve-root, --reference=b.log
+# declined: -R -L -h
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir old closed; echo 1 > old/c.log; ln -s ../b.log old/link.log; ln -s a.log link; ln -s nowhere lost; echo x > 'my file'; chmod 0 closed
+# examples:
+#   $ chgrp 1 link
+#   you are not in that group, so chgrp will refuse
+#   $ sudo chgrp 1 a.log
+#   changes the group of 1 file (10 B): a.log
+#   $ sudo chgrp 1 a.log b.log ./a.log
+#   changes the group of 2 files (21 B): a.log  b.log
+#   $ sudo chgrp 1 link
+#   changes the group of 1 file (10 B): a.log
+#   $ sudo chgrp -h 1 link
+#   changes the group of 1 file (5 B): link
+#   $ sudo chgrp -R 1 old
+#   changes the group of 2 files and 1 folder (10 B): old  old/link.log  old/c.log
+#   $ sudo chgrp -R -H 1 old
+#   no preview: old/link.log is a link, and -H changes the file behind it
+#   $ chgrp "" a.log
+#   $ chgrp 1x a.log
+#   there is no group 1x
+#   $ chgrp --reference=b.log a.log
+#   $ chgrp 1 nofile
+#   nofile does not exist
+#   $ chgrp 1 *.txt
+#   nothing matches *.txt
+#   $ chgrp 1 lost
+#   lost is a broken link, so chgrp cannot change it
+#   $ sudo chgrp 1 "my file"
+#   changes the group of 1 file (2 B): my file
+#   $ chgrp 1 closed/x
+#   no preview: you may not look inside closed
+#   $ chgrp 1 /etc/passwd
+#   /etc/passwd belongs to someone else, so chgrp will refuse it
+
+_owl_chgrp() { _owl_load chown && { local group=1; _owl_change_owner "$@"; }; }
+END_OF_THIS_PART
 cat > "$1/chmod.bash" <<'END_OF_THIS_PART' || return
 # chmod: changes who may read, write and run files
 # kind: 1
-# options: -R, -c, -v, -f, --recursive, --changes, --verbose, --silent, --quiet
-# declined: -h, -H, -L, -P, --reference=a.log, --dereference, --no-dereference, --preserve-root, --no-preserve-root
-# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir old
+# options: -R, -c, -v, -f, --recursive, --changes, --verbose, --silent, --quiet, --reference=b.log, --preserve-root, --no-preserve-root,
+#     --rec, -h, -H, -L, -P, --dereference, --no-dereference
+# declined: none
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir old closed; echo 1 > old/c.log; ln -s ../a.log old/link.log; ln -s nowhere lost; echo x > 'my file'; echo y > ./-odd; chmod 644 *.log old/c.log my* ./-odd; chmod 755 old; chmod 0 closed
 # examples:
 #   $ chmod 600 a.log
 #   changes permissions on 1 file (10 B): a.log
+#   $ chmod 644 a.log
 #   $ chmod +x a.log b.log
 #   changes permissions on 2 files (21 B): a.log  b.log
-#   $ chmod -x a.log
+#   $ chmod u=rw,go= a.log
+#   changes permissions on 1 file (10 B): a.log
+#   $ chmod g=u old/link.log
 #   changes permissions on 1 file (10 B): a.log
 #   $ chmod 777 a.log
 #   777 lets every user on this machine change them
 #   changes permissions on 1 file (10 B): a.log
 #   $ chmod -R 700 old
+#   changes permissions on 1 file and 1 folder (2 B): old  old/c.log
+#   $ chmod 600 old old/c.log
 #   changes permissions on 1 folder: old
+#   old is closed by then, so chmod cannot reach old/c.log
+#   $ chmod -R a-x old
+#   changes permissions on 1 folder: old
+#   this closes old to you too, so chmod cannot go inside
 #   $ chmod 600 a.log ./a.log
+#   changes permissions on 1 file (10 B): a.log
+#   $ chmod --reference=old a.log
 #   changes permissions on 1 file (10 B): a.log
 #   $ chmod a.log 600
 #   a.log is not a mode, so chmod will refuse
@@ -842,66 +966,343 @@ cat > "$1/chmod.bash" <<'END_OF_THIS_PART' || return
 #   nofile does not exist
 #   $ chmod 600 *.txt
 #   nothing matches *.txt
-#   $ chmod 1755,u+x a.log
-#   no preview: the mode 1755,u+x is not covered yet
+#   $ chmod 600 lost
+#   lost is a broken link, so chmod cannot change it
+#   $ chmod 600 "my file"
+#   changes permissions on 1 file (2 B): my file
+#   $ chmod -- 600 -odd
+#   changes permissions on 1 file (2 B): -odd
+#   $ chmod 600 closed/x
+#   no preview: you may not look inside closed
+#   $ chmod -x a.log -R old
+#   changes permissions on 1 folder: old
+#   this closes old to you too, so chmod cannot go inside
+#   $ chmod 600 /etc/passwd
+#   /etc/passwd belongs to someone else, so chmod will refuse it
 
-_owl_closes() { # mode : would a folder with this mode be closed to its owner? Leaves r and x behind.
-  local c w; r=1 x=1
-  if [[ $1 =~ ^[0-7]+$ ]]; then (( 8#$1 & 8#400 )) || r=; (( 8#$1 & 8#100 )) || x=
-  else
-    local IFS=,
-    for c in $1; do
-      [[ $c =~ ^([ugoa]*)([-+=])([rwxXst]*)$ ]] || { why="$1 is not covered yet"; return 1; }
-      c=${BASH_REMATCH[2]} w=${BASH_REMATCH[3]}; [[ ${BASH_REMATCH[1]} && ${BASH_REMATCH[1]} != *[ua]* ]] && continue
-      [[ $c == = ]] && r= x=
-      if [[ $c == - ]]; then [[ $w == *r* ]] && r=; [[ $w == *[xX]* ]] && x=; else [[ $w == *r* ]] && r=1; [[ $w == *[xX]* ]] && x=1; fi
-    done
+# What these commands share with chown, chgrp, mkdir, mkfifo and mknod is here too.
+
+# Reads a mode such as 644 or u+x,go= into mc, five numbers for each step: what to do, who, which bits, the bits it names, and how to
+# take them. This is how chmod itself works (modechange.c in gnulib). Fails when it is not a mode.
+_owl_mode() {
+  local m=$1 who op bits v named how; mc=()
+  if [[ $m =~ ^[0-7]+$ ]]; then
+    (( ${#m} < 20 && 8#$m <= 07777 )) || return
+    named=07777; (( ${#m} < 5 )) && named=$(( 8#$m & 06000 | 01777 ))      # 755 leaves the setuid and setgid bits of a folder alone, 00755 doesn't
+    mc=(= 07777 $(( 8#$m )) $named -); return
   fi
-  [[ ! $r || ! $x ]]
-}
-_owl_chmod() {
-  needs=owner
-  local w mode= p q r x d n only= shuts= shut=() way=() keys=() before=${#chg[@]}; local -A near=()
-  args=() flags=()
-  for w in "$@"; do
-    _owl_expand "$w" || return
-    for w in "${reply[@]}"; do                                           # the mode is the first name, or something like -x anywhere
-      if [[ $only || $w != -?* ]]; then args+=("$w"); elif [[ $w == -- ]]; then only=1
-      elif [[ $w == --* || $w == *[!-+=,ugoarwxXst0-7]* ]]; then flags+=("$w"); else mode+=${mode:+,}$w; fi
+  while :; do
+    [[ $m =~ ^([ugoa]*)([-+=].*)$ ]] || return
+    who=0 m=${BASH_REMATCH[2]}
+    case ${BASH_REMATCH[1]} in *a*) who=07777 ;; *)
+      [[ ${BASH_REMATCH[1]} == *u* ]] && who=$(( who | 04700 )); [[ ${BASH_REMATCH[1]} == *g* ]] && who=$(( who | 02070 )); [[ ${BASH_REMATCH[1]} == *o* ]] && who=$(( who | 01007 )) ;;
+    esac
+    while [[ $m =~ ^([-+=])([0-7]+|[ugo]|[rwxXst]*)(.*)$ ]]; do
+      op=${BASH_REMATCH[1]} bits=${BASH_REMATCH[2]} m=${BASH_REMATCH[3]} v=0 named= how=-
+      case $bits in
+        [0-7]*) (( who == 0 && ${#bits} < 20 && 8#$bits <= 07777 )) && [[ $m == '' || $m == ,* ]] || return; who=07777 v=$(( 8#$bits )) named=07777 ;;
+        u) v=0700 how=copy ;; g) v=070 how=copy ;; o) v=07 how=copy ;;
+        *) [[ $bits == *r* ]] && v=$(( v | 0444 )); [[ $bits == *w* ]] && v=$(( v | 0222 )); [[ $bits == *x* ]] && v=$(( v | 0111 ))
+           [[ $bits == *s* ]] && v=$(( v | 06000 )); [[ $bits == *t* ]] && v=$(( v | 01000 )); [[ $bits == *X* ]] && how=X ;;
+      esac
+      mc+=("$op" $who $(( v )) ${named:-$(( who ? who & v : v ))} $how)
     done
+    [[ $m ]] || return 0
+    [[ $m == ,* ]] || return; m=${m#,}
   done
-  _owl_only Rcvf '--recursive|--changes|--verbose|--silent|--quiet' hHLP || return
-  [[ $mode ]] && r=1 || { r= mode=${args[0]}; args=("${args[@]:1}"); }
-  [[ $mode ]] && (( ${#args[@]} )) || { last=fail; return; }
-  [[ $mode =~ ^([0-7]{1,4}|[ugoa]*([-+=]([rwxXst]*|[ugo]))+(,[ugoa]*([-+=]([rwxXst]*|[ugo]))+)*)$ ]] || {
-    if [[ $mode =~ ^[-+=,ugoarwxXst0-7]+$ ]]; then why="the mode $mode is not covered yet"; else _owl_fails "$mode is not a mode, so chmod will refuse"; fi; return; }
-  [[ $r && ( $mode == *w* || $(umask) != *[0-3][0-3] ) && $last != fail ]] && last=maybe   # the umask holds some of it back, and chmod calls that an error
-  if (( ${#args[@]} > 1 )); then _owl_closes "$mode"; [[ $x ]] || shuts=1; [[ $why ]] && shuts=maybe why=; fi
-  for p in "${args[@]}"; do
-    if (( EUID )) && [[ ! $root ]]; then
-      d=$p; while [[ ! -e $p && $d == */* ]]; do d=${d%/*}; [[ -d ${d:-/} && ! -x ${d:-/} ]] && { why="you may not look inside ${d:-/}"; return; }; done
-      q=${p%"${p##*[!/]}"}; [[ $q == /* ]] || q=./$q
-      way=("$q"); [[ $shuts && -L $q ]] && way+=("$(realpath -- "$q" 2>/dev/null)")
-      for d in "${way[@]}"; do
-        w=$d; while [[ $shuts && $w == */* ]]; do                          # chmod works through its names in order
-          w=${w%/*}; for (( n = ${near[${w:-/}]:-0}; n < ${#shut[@]}; n++ )); do [[ ${w:-/} -ef ${shut[n]} ]] && break; done; near[${w:-/}]=$n
-          (( n < ${#shut[@]} )) || continue
-          [[ $shuts == maybe || $d != "$q" ]] && { why="${shut[n]} changes first, and $p is inside it"; return; }
-          _owl_fails "${shut[n]} is closed by then, so chmod cannot reach $p"; continue 3
-        done
-      done
-    fi
-    [[ -e $p ]] || { _owl_missing "$p"; continue; }
-    [[ -d $p ]] && shut+=("$p")
-    if [[ -L ${p%"${p##*[!/]}"} ]]; then [[ $p != */ ]] && _owl_has R recursive && { why="$p is a link"; return; }; p=$(realpath -- "$p"); p=${p#"$PWD"/}; fi
-    if [[ -d $p && ! $root ]] && (( EUID )) && _owl_has R recursive && _owl_closes "$mode"; then
-      chg+=("$p"); if [[ $r ]] && _owl_empty "$p"; then :; else _owl_fails "this closes $p to you too, so chmod cannot go inside"; fi
-    elif [[ $why ]]; then return
-    elif _owl_has R recursive; then _owl_under "$p"; for w in "${found[@]}"; do [[ ${kind[$w]} == l ]] || chg+=("$w"); done; else chg+=("$p"); fi
-  done
-  if (( ${#args[@]} > 1 )); then _owl_once "${chg[@]:before}" || return; chg=("${chg[@]:0:before}" "${reply[@]}"); fi
-  what='permissions on'; [[ $mode =~ ^0?777$ && ${#chg[@]} -gt 0 ]] && warn+=("777 lets every user on this machine change them")
 }
+# _owl_adjust MODE FOLDER UMASK : what mc makes of this mode, into new. FOLDER is 1 for a folder.
+_owl_adjust() {
+  local i v w omit; new=$1
+  for (( i = 0; i < ${#mc[@]}; i += 5 )); do
+    w=$(( ${mc[i+1]} )) v=$(( ${mc[i+2]} )) omit=$(( $2 ? 06000 & ~${mc[i+3]} : 0 ))
+    case ${mc[i+4]} in
+      copy) v=$(( v & new )); v=$(( v | (v & 0444 ? 0444 : 0) | (v & 0222 ? 0222 : 0) | (v & 0111 ? 0111 : 0) )) ;;
+      X) (( new & 0111 || $2 )) && v=$(( v | 0111 )) ;;
+    esac
+    v=$(( v & (w ? w : ~$3) & ~omit ))
+    case ${mc[i]} in
+      =) new=$(( new & ((w ? 07777 & ~w : 0) | omit) | v )) ;;
+      +) new=$(( new | v )) ;;
+      -) new=$(( new & ~v )) ;;
+    esac
+  done
+}
+
+# _owl_walk RULE names... : calls RULE for every file chmod or chown would come to, in their order, with its facts: p the name, t the type
+# (d, f, l ...), m the mode, u and g the owner and group, s the size, ino a number of its own, top whether it was named on the line, and link
+# whether it was reached through a link. With rec it goes into folders, and follow says through which links, as in find: P none, H the named ones, L all.
+# RULE sets skip to a folder that is not entered. For a plain file it can leave an answer in like[$m,$u,$g], a what or - for no change, which
+# then holds for the next file with the same facts. That keeps folders with thousands of files fast. been has the files seen so.
+_owl_walk() {
+  local rule=$1 show sig p t m u g s ino top link skip= d a=() real=() k=-1 count=0; local -A like=() been=(); shift
+  for p in "$@"; do
+    [[ -e $p || -L $p ]] || { _owl_missing "$p"; [[ $why ]] && return; continue; }
+    [[ $p == [-\(\),!]* ]] && p=./$p; a+=("$p")
+  done
+  (( ${#a[@]} )) || return 0
+  (( ${#a[@]} > 1 )) || [[ -L ${a[0]} ]] && { _owl_real "${a[@]}" || return; }
+  while IFS=$'\t' read -r -d '' d t ino m s u g p; do
+    if (( ++count > BASHOWL_LIMIT )); then more=1; [[ $last == fail ]] || last=maybe; break; fi
+    top= link=; if [[ $d == 0 ]]; then top=1 skip= ; (( k++ )); elif [[ $skip && $p == "${skip%/}"/* ]]; then continue; fi
+    [[ $t != l && ( $top || $follow == L ) && -L $p ]] && link=1
+    if [[ $t == f && ! $link && ${like[$m,$u,$g]} && ! ${been[$ino]} ]] && [[ -w $p || ${like[$m,$u,$g]} == - ]]; then
+      if [[ ! ${shut[*]} ]]; then
+        been[$ino]=1; [[ ${like[$m,$u,$g]} == - ]] || { chg+=("$p") ways+=("${like[$m,$u,$g]}") kind[$p]=f size[$p]=$s; }
+        continue
+      fi
+    fi
+    sig=$m,$u,$g m=$(( 8#$m )); $rule; [[ $why ]] && return
+  done < <(find -$follow "${a[@]}" ${rec:--maxdepth 0} -printf '%d\t%y\t%D:%i\t%m\t%s\t%U\t%G\t%p\0' 2>/dev/null)
+  (( count )) || why="these files could not be looked up"
+}
+_owl_shows() { # the name to show, into show: for a link that was named, the file it leads to
+  show=$p; [[ $top && $link && ${real[k]} ]] && show=${real[k]#"$PWD"/}; kind[$show]=$t size[$show]=$s
+}
+
+_owl_chmod_one() {
+  local w old new naive key=
+  if [[ $top && ${shut[*]} ]]; then                                        # chmod works through its names in order, so an earlier one may have closed this
+    w=${real[k]}; while [[ $w == */* ]]; do w=${w%/*}; [[ $w && ${shut[$w]} ]] && { _owl_fails "${shut[$w]} is closed by then, so chmod cannot reach $p"; skip=$p; return; }; done
+    [[ $p == */* ]] && { _owl_plain "$p" "${real[k]}" || { _owl_through "$p" && { skip=$p; return; }; }; }
+  fi
+  if [[ $t == l ]]; then                                                   # Linux has no permissions for a link itself
+    if [[ $opts == *h* || $rec && $follow == P ]]; then return
+    elif [[ $top || $follow == L ]]; then _owl_fails "$p is a broken link, so chmod cannot change it"
+    elif [[ $rec && $opts == *D* ]]; then why="$p is a link, and --dereference with -R is not covered yet"; fi
+    return
+  fi
+  [[ ${been[$ino]} ]] && return                                            # once more, with the same mode: nothing new
+  old=${now[$ino]:-$m}; [[ $t == d ]] && key=1
+  if [[ $opts == *h* && $link ]]; then new=$old
+  elif [[ $me != 0 && $u != "$me" ]]; then (( theirs++ )) || their=$p; new=$old
+  else
+    if [[ ! ${done[$key,$old]} ]]; then
+      _owl_adjust $old ${key:-0} 0; naive=$new; _owl_adjust $old ${key:-0} $mask
+      w=$new; (( new & ~naive )) && [[ $modeopt ]] && odds[$key,$old]=1
+      _owl_adjust $w ${key:-0} $mask; (( new == w )) && same[$key,$old]=1; done[$key,$old]=$w   # is a second time without effect?
+    fi
+    new=${done[$key,$old]}
+    [[ ${odds[$key,$old]} ]] && odd=1
+    (( new & 02000 && me )) && ! _owl_member "$g" && new=$(( new & ~02000 ))   # Linux drops this bit when you are not in the file's group
+  fi
+  if (( new != old )); then
+    _owl_stuck && return; [[ ${now[$ino]} && $t == d ]] && (( new & 0100 && ! (old & 0100) )) && { why="$p changes twice here"; return; }
+    if [[ ${now[$ino]} || ! ${same[$key,$old]} ]]; then                    # only known at the end
+      [[ ${first[$ino]} ]] || { first[$ino]=$m; order+=("$ino"); _owl_shows; path[$ino]=$show; }
+    else
+      _owl_shows; chg+=("$show") ways+=("$what"); (( new & 2 && ! (new & 01000) )) && open=1
+    fi
+    now[$ino]=$new
+  fi
+  if [[ $t == f && ${same[$key,$m]} && ( $me == 0 || $u == "$me" ) ]] && (( now[$ino] ? now[$ino] == new : 1 )); then
+    been[$ino]=1; [[ $link ]] || (( new & 06000 )) || { like[$sig]=-; (( new != m )) && like[$sig]=$what; }
+  fi
+  [[ $t == d ]] || return
+  w=; if (( ! me )); then [[ $rec && ( $EUID -ne 0 ) && ! ( -r $p && -x $p ) ]] && more=1; return; fi
+  if [[ $u == "$me" ]]; then
+    (( new & 0100 )) || { if [[ $top ]]; then w=${real[k]}; else w=$(realpath -- "$p"); fi; shut[${w:-/}]=$p; w=1; }
+    (( new & 0400 )) || w=2
+    [[ $rec ]] || return
+    if [[ $w ]]; then
+      skip=$p; [[ $w == 1 ]] && _owl_empty "$p" || _owl_fails "$( (( new != old )) && echo "this closes $p to you too, so" || echo "$p is closed to you, so") chmod cannot go inside"
+    elif [[ ! -r $p || ! -x $p ]]; then more=1; fi                          # it opens by then, but for now nobody can look inside
+  elif [[ $rec && ! ( -r $p && -x $p ) ]]; then skip=$p; _owl_fails "you may not look inside $p"; fi
+}
+_owl_through() { # path : does it lead through a folder that is closed by then, by way of a link or ..?
+  local d=$1 f
+  while [[ $d == */* ]]; do
+    d=${d%/*}; for f in "${!shut[@]}"; do [[ ${d:-/} -ef $f ]] && { _owl_fails "${shut[$f]} is closed by then, so chmod cannot reach $1"; return 0; }; done
+  done
+  return 1
+}
+_owl_stuck() { # something you could change, but not written to either: a read-only disk, or a file locked with chattr
+  [[ ! -w $p && $t != l ]] && (( EUID == 0 || u == EUID && m & 0200 )) && why="$p cannot be changed: its disk is read-only, or the file is locked"
+}
+_owl_member() { [[ $groups ]] || groups=" $(command id -G) "; [[ $groups == *" $1 "* ]]; }   # are you in this group?
+_owl_others() { # how many files belong to others
+  (( theirs )) || return; last=fail
+  if (( theirs == 1 )); then note+=("$their belongs to someone else, so $cmd will refuse it"); else note+=("$theirs of these belong to someone else, so $cmd will refuse them"); fi
+}
+
+_owl_chmod() {
+  needs=checked what='permissions on'
+  local w open= mode= modeopt= only= opts words=() mc=() rec= follow=H here=$PWD groups= theirs=0 their= odd= me=$EUID mask=$(( 8#$(umask) )) order=() ino old
+  local -A val=() shut=() now=() done=() same=() odds=() first=() path=()
+  [[ $root ]] && me=0 mask=$(( mask | 022 ))                                # sudo adds 022 to the umask
+  _owl_all "$@" || return
+  for w in "${reply[@]}"; do                                               # the mode is the first name, or something like -x anywhere
+    if [[ ! $only && $w == -?* && $w != -- && $w != *[!-+=,ugoarwxXst0-7]* ]]; then modeopt=1 mode+=${mode:+,}$w
+    else [[ $w == -- ]] && only=1; words+=("$w"); fi
+  done
+  _owl_options RcvfhHLP 'recursive/R changes/c verbose/v silent/f quiet/f dereference/D no-dereference/h preserve-root/p no-preserve-root/n reference/r:' "${words[@]}" || return
+  if [[ $opts == *[hHLPD]* ]] && [[ $(LC_ALL=C command chmod --help 2>/dev/null) != *--no-dereference* ]]; then
+    _owl_fails "the chmod on this computer is too old for -h, -H, -L, -P and --dereference"; return
+  fi
+  if [[ $opts == *r* ]]; then
+    [[ $modeopt ]] && { _owl_fails "chmod takes a mode or --reference, not both"; return; }
+    w=${val[r]}; [[ -e $w ]] || { _owl_missing "$w"; return; }
+    mode=$(stat -L -c %a -- "$w"); mc=(= 07777 $(( 8#$mode )) 07777 -)
+  else
+    [[ $modeopt ]] || { mode=${args[0]}; args=("${args[@]:1}"); }
+    [[ $mode || ${#args[@]} -gt 0 ]] || { last=fail; return; }
+    _owl_mode "$mode" || { _owl_fails "${mode:-an empty word} is not a mode, so chmod will refuse"; return; }
+  fi
+  (( ${#args[@]} )) || { last=fail; return; }
+  w=${opts//[!hD]/}; w=${w: -1}; opts=${opts//[hD]/}$w; w=${opts//[!HLP]/}    # the last one counts
+  if [[ $opts == *R* ]]; then
+    rec=-noleaf; follow=${w: -1}; follow=${follow:-H}
+    [[ $follow == P && $opts == *D* ]] && { _owl_fails "chmod -R --dereference needs -H or -L"; return; }
+    w=${opts//[!pn]/}; [[ ${w: -1} == p ]] && for w in "${args[@]}"; do [[ $w -ef / ]] && { why="--preserve-root with / is not covered yet"; return; }; done
+  fi
+  _owl_enough; _owl_walk _owl_chmod_one "${args[@]}"; [[ $why ]] && return
+  _owl_others
+  [[ $odd ]] && last=fail                                                   # the umask holds some of it back, and chmod calls that an error
+  for ino in "${order[@]}"; do
+    (( now[$ino] == first[$ino] )) && continue
+    chg+=("${path[$ino]}"); (( now[$ino] & 2 && ! (now[$ino] & 01000) )) && open=1
+  done
+  [[ $open ]] && warn+=("${mode:-this} lets every user on this machine change them")
+}
+END_OF_THIS_PART
+cat > "$1/chown.bash" <<'END_OF_THIS_PART' || return
+# chown: gives files another owner or group
+# kind: 1
+# options: -R, -c, -v, -f, -h, -H, -L, -P, --recursive, --changes, --verbose, --silent, --quiet, --dereference, --no-dereference,
+#     --from=:5, --preserve-root, --no-preserve-root, --reference=b.log
+# declined: --from=1 --from=2
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir old closed; echo 1 > old/c.log; ln -s ../b.log old/link.log; ln -s a.log link; ln -s nowhere lost; echo x > 'my file'; cp a.log tool; chmod 4755 tool; chmod 0 closed
+# examples:
+#   $ chown 1 a.log
+#   only root may give files to someone else, so chown will refuse
+#   $ sudo chown 1 a.log
+#   changes the owner of 1 file (10 B): a.log
+#   $ sudo chown 1:1 a.log b.log ./a.log
+#   changes the owner and group of 2 files (21 B): a.log  b.log
+#   $ sudo chown :1 link
+#   changes the group of 1 file (10 B): a.log
+#   $ sudo chown -h 1 link
+#   changes the owner of 1 file (5 B): link
+#   $ sudo chown -R 1 old
+#   changes the owner of 2 files and 1 folder (10 B): old  old/link.log  old/c.log
+#   $ sudo chown -R -H 1 old
+#   no preview: old/link.log is a link, and -H changes the file behind it
+#   $ sudo chown -R -L 1 old
+#   changes the owner of 2 files and 1 folder (13 B): old  old/link.log  old/c.log
+#   $ sudo chown 1 tool
+#   tool will no longer run with the rights of its owner or group
+#   changes the owner of 1 file (10 B): tool
+#   $ sudo chown 1. a.log
+#   no preview: write 1:, with a : instead of the dot
+#   $ sudo chown --from=1 2 a.log
+#   $ chown : a.log
+#   $ chown 1x a.log
+#   there is no user 1x
+#   $ chown 1: a.log
+#   1: needs a group after the :, so chown will refuse
+#   $ chown --reference=b.log a.log
+#   $ chown 1 nofile
+#   nofile does not exist
+#   $ chown 1 *.txt
+#   nothing matches *.txt
+#   $ chown 1 lost
+#   lost is a broken link, so chown cannot change it
+#   $ sudo chown 1 "my file"
+#   changes the owner of 1 file (2 B): my file
+#   $ chown 1 closed/x
+#   no preview: you may not look inside closed
+#   $ chown 1 /etc/passwd
+#   /etc/passwd belongs to someone else, so chown will refuse it
+
+# The number of a user or group, into id, and a user's own group into login. Reads only the files in /etc: asking further could need the network.
+_owl_id() { # passwd or group, name or number
+  local l _ from=; id= login=
+  if [[ $2 != +* ]]; then
+    while IFS=: read -r l _ id login _; do [[ $l == "$2" ]] && return; done < "/etc/$1"
+    while read -r l from; do [[ $l == "$1:" ]] && break; from=files; done 2>/dev/null </etc/nsswitch.conf
+    [[ ${from:-files} =~ ^files[[:space:]]*(#.*)?$ || $2 == [0-9]* ]] || { why="$2 is not in /etc/$1, and bashowl does not ask anywhere else"; return 1; }
+  fi
+  id= login=
+  [[ $2 =~ ^\+?0*([0-9]{1,10})$ ]] && (( BASH_REMATCH[1] < 4294967295 )) && { id=${BASH_REMATCH[1]}; return; }
+  _owl_fails "there is no $([[ $1 == group ]] && echo group || echo user) ${2:-with an empty name}"; return 1
+}
+# OWNER:GROUP, either may be missing : their numbers into uid and gid
+_owl_owner() {
+  local id login a=${1%%:*} b=; uid= gid=; [[ $1 == *:* ]] && b=${1#*:}
+  if [[ $a ]]; then
+    if [[ $1 != *:* && $a == ?*.* ]] && ! while IFS=: read -r id login; do [[ $id == "$a" ]] && break; done </etc/passwd; then why="write ${a%%.*}:${a#*.}, with a : instead of the dot"; return 1; fi
+    _owl_id passwd "$a" || return; uid=$id
+    if [[ $1 == *: ]]; then [[ $login ]] || { _owl_fails "$1 needs a group after the :, so $cmd will refuse"; return 1; }; gid=$login; fi
+  fi
+  [[ ! $b ]] || { _owl_id group "$b" && gid=$id; }
+}
+
+_owl_chown_one() {
+  local nu ng drop=
+  if [[ $rec && $t == d ]] && ! [[ -r $p && -x $p ]]; then
+    if (( ! me )); then (( EUID )) && more=1
+    else
+      skip=$p; if [[ -r $p ]]; then _owl_empty "$p" || _owl_fails "you may not look inside $p"; else _owl_fails "you may not look inside $p"; return; fi
+    fi
+  fi
+  [[ ${been[$ino]} ]] && return
+  if [[ $t == l && $opts != *h* && ! ( $rec && $follow == P ) ]]; then
+    if [[ -e $p ]]; then why="$p is a link, and -H changes the file behind it"; else _owl_fails "$p is a broken link, so $cmd cannot change it"; fi; return
+  fi
+  [[ $link && $opts == *h* ]] && { why="$p is a link, and -h with -$follow is not covered yet"; return; }
+  [[ $from ]] && { [[ $from_u && $u != "$from_u" || $from_g && $g != "$from_g" ]] && return; }
+  been[$ino]=1 nu=${uid:-$u} ng=${gid:-$g}
+  [[ $t != [dl] ]] && (( m & 04000 || (m & 02010) == 02010 )) && drop=1     # Linux then takes these bits away, even when the owner stays the same
+  if (( me && u != me )); then [[ $uid$gid || $drop ]] && { (( theirs++ )) || their=$p; }; return; fi
+  if (( me )); then
+    [[ $nu == "$u" ]] || { (( gives++ )) || note+=("only root may give files to someone else, so $cmd will refuse"); last=fail; return; }
+    [[ $ng == "$g" ]] || _owl_member "$ng" || { (( gives++ )) || note+=("you are not in that group, so $cmd will refuse"); last=fail; return; }
+    [[ $t != [dl] && ! $drop ]] && (( m & 02000 )) && ! _owl_member "$g" && { why="$p belongs to a group you are not in"; return; }
+  fi
+  [[ $nu != "$u" || $ng != "$g" || $drop ]] || { [[ $link ]] || like[$sig]=-; return; }
+  _owl_stuck && return
+  _owl_shows; chg+=("$show")
+  if [[ $nu == "$u" && $ng == "$g" ]]; then what='permissions on'
+  elif [[ $nu == "$u" ]]; then what='the group of'; elif [[ $ng == "$g" ]]; then what='the owner of'; else what='the owner and group of'; fi
+  _owl_mark; [[ $link || $drop ]] || like[$sig]=$what
+  [[ $drop ]] && { (( dropped++ )) || drops=$show; }
+}
+
+_owl_change_owner() { # for chown, and for chgrp with group set
+  _owl_load chmod || return; needs=checked
+  local w opts uid= gid= from= from_u= from_g= rec= follow=P groups= theirs=0 their= gives=0 dropped=0 drops= me=$EUID
+  local -A val=()
+  [[ $root ]] && me=0
+  _owl_all "$@" && _owl_options cvfhRHLP "recursive/R changes/c verbose/v silent/f quiet/f dereference/D no-dereference/h preserve-root/p no-preserve-root/n reference/r: from/F:" "${reply[@]}" || return
+  _owl_twice F && return
+  if [[ $group && $opts == *F* && $(LC_ALL=C command chgrp --help 2>/dev/null) != *--from=* ]]; then
+    _owl_fails "the chgrp on this computer is too old for --from"; return
+  fi
+  if [[ $opts == *r* ]]; then
+    w=${val[r]}; [[ -e $w ]] || { _owl_missing "$w"; return; }
+    [[ $group ]] || uid=$(stat -L -c %u -- "$w"); gid=$(stat -L -c %g -- "$w")
+  else
+    (( ${#args[@]} > 1 )) || { last=fail; return; }
+    if [[ ! $group ]]; then _owl_owner "${args[0]}" || return
+    elif [[ ${args[0]} ]]; then local id login; _owl_id group "${args[0]}" || return; gid=$id; fi
+    args=("${args[@]:1}")
+  fi
+  (( ${#args[@]} )) || { last=fail; return; }
+  if [[ $opts == *F* ]]; then
+    from_u=$uid from_g=$gid; _owl_owner "${val[F]}" || return
+    from=1 w=$uid uid=$from_u from_u=$w w=$gid gid=$from_g from_g=$w
+  fi
+  w=${opts//[!hD]/}; w=${w: -1}; opts=${opts//[hD]/}$w; w=${opts//[!HLP]/}
+  if [[ $opts == *R* ]]; then
+    rec=-noleaf follow=${w: -1}; follow=${follow:-P}
+    [[ $follow == P && $opts == *D* ]] && { _owl_fails "$cmd -R --dereference needs -H or -L"; return; }
+    w=${opts//[!pn]/}; [[ ${w: -1} == p ]] && for w in "${args[@]}"; do [[ $w -ef / ]] && { why="--preserve-root with / is not covered yet"; return; }; done
+  elif [[ $opts != *h* ]]; then follow=H; fi
+  _owl_enough; _owl_walk _owl_chown_one "${args[@]}"; [[ $why ]] && return
+  _owl_others
+  (( dropped )) && warn+=("$drops$( (( dropped > 1 )) && echo " and $(( dropped - 1 )) more") will no longer run with the rights of its owner or group")
+}
+_owl_chown() { local group=; _owl_change_owner "$@"; }
 END_OF_THIS_PART
 cat > "$1/cp.bash" <<'END_OF_THIS_PART' || return
 # cp: copies files and folders
@@ -1232,6 +1633,293 @@ cat > "$1/killall.bash" <<'END_OF_THIS_PART' || return
 #   no preview: $(cat name) is only known once it runs
 
 _owl_killall() { _owl_load pkill && _owl_pkill "$@"; }
+END_OF_THIS_PART
+cat > "$1/mkdir.bash" <<'END_OF_THIS_PART' || return
+# mkdir: makes folders
+# kind: 1
+# options: -p, -v, -Z, -m 700, --parents, --verbose, --mode=700, --context
+# declined: --context=some
+# folder: echo 'GET / 200' > a.log; mkdir old closed; ln -s nowhere lost; ln -s old link; chmod 0 closed
+# examples:
+#   $ mkdir new
+#   creates 1 folder: new
+#   $ mkdir new/sub
+#   there is no folder new
+#   $ mkdir -p new/sub/deep
+#   creates 3 folders: new  new/sub  new/sub/deep
+#   $ mkdir new new/sub
+#   creates 2 folders: new  new/sub
+#   $ mkdir -p old/new new old
+#   creates 2 folders: old/new  new
+#   $ mkdir old new
+#   creates 1 folder: new
+#   old exists already
+#   $ mkdir -p a.log/x
+#   a.log is not a folder
+#   $ mkdir a.log
+#   a.log exists already
+#   $ mkdir lost
+#   lost exists already
+#   $ mkdir -p link/x
+#   creates 1 folder: link/x
+#   $ mkdir "my folder" -- -odd
+#   creates 2 folders: my folder  -odd
+#   $ mkdir {2026,2027}
+#   creates 2 folders: 2026  2027
+#   $ mkdir -m 888 new
+#   888 is not a mode, so mkdir will refuse
+#   $ mkdir -m 0 new new/sub
+#   creates 1 folder: new
+#   you may not change what is in new by then
+#   $ mkdir -p new/../other
+#   no preview: new/../other leads back out of a folder that is not there yet
+#   $ mkdir closed/x
+#   no preview: you may not look inside closed
+#   $ mkdir -p /etc/new
+#   no preview: you may not change what is in /etc
+
+_owl_mkdir() {
+  _owl_load chmod || return
+  local a t c w x f i=-1 n new made=0 bits parents opts path=() rest mc=(); local -A val=() done=(); local real=()
+  _owl_all "$@" && _owl_options pvZm: 'parents/p verbose/v mode/m: context/Z::' "${reply[@]}" || return
+  [[ ${val[Z]} ]] && { why="--context=${val[Z]} is not covered yet"; return; }
+  (( ${#args[@]} )) || { last=fail; return; }
+  bits=$(( 0777 & ~8#$(umask) )) parents=$(( bits | 0300 ))
+  if [[ $opts == *m* ]]; then
+    _owl_mode "${val[m]}" || { _owl_fails "${val[m]:-an empty word} is not a mode, so mkdir will refuse"; return; }
+    _owl_adjust 511 1 $(( 8#$(umask) )); bits=$new
+  fi
+  _owl_enough; _owl_real "${args[@]}" || return
+  for a in "${args[@]}"; do
+    (( i++ )); [[ $a ]] || { _owl_fails "a folder needs a name"; continue; }
+    t=${a%"${a##*[!/]}"}; t=${t:-/} n=0
+    if [[ -e $t || -L $t ]]; then
+      if [[ $opts != *p* ]]; then _owl_fails "$t exists already"; elif [[ ! -d $t ]]; then _owl_fails "$t is not a folder"; fi
+      continue
+    fi
+    IFS=/ read -r -d '' -a path <<<"$t/"                                   # step by step, as mkdir -p goes
+    unset "path[-1]"
+    f=; [[ $t == /* ]] && f=/
+    for (( x = 0; x < ${#path[@]}; x++ )); do
+      c=${path[x]}; [[ $c ]] || continue
+      [[ -d $f$c/ ]] && { f+=$c/; continue; }
+      [[ $c == . ]] && { (( x == ${#path[@]} - 1 )) && [[ $opts != *p* ]] && _owl_fails "$a exists already"; continue; }
+      [[ -e $f$c || -L $f$c ]] && { _owl_fails "$f$c is not a folder"; break; }
+      _owl_hidden "$f$c" && return
+      w=${real[i]}; for rest in "${path[@]:x+1}"; do                       # the full path of this step
+        [[ $rest == .. ]] && { why="$a leads back out of a folder that is not there yet"; return; }; [[ $rest && $rest != . ]] && w=${w%/*}
+      done
+      if [[ ! ${done[$w]} ]]; then
+        (( x < ${#path[@]} - 1 )) && [[ $opts != *p* ]] && { _owl_fails "there is no folder $f$c"; break; }
+        t=${w%/*}; t=${done[$t]}; if [[ $t && ! $root ]] && (( EUID && (t & 0300) != 0300 )); then _owl_fails "you may not change what is in ${f%/} by then"; break; fi
+        [[ $c == *[*?]* ]] && note+=("nothing matches $c, so that becomes the name")
+        make+=("$f$c") kind[$f$c]=d n=1
+        if (( x < ${#path[@]} - 1 )); then done[$w]=$parents; else done[$w]=$((bits | 01000000)); fi
+      elif (( x == ${#path[@]} - 1 )) && [[ $opts != *p* ]]; then _owl_fails "$a exists already"
+      fi
+      f+=$c/
+    done
+  done
+}
+END_OF_THIS_PART
+cat > "$1/mkfifo.bash" <<'END_OF_THIS_PART' || return
+# mkfifo: makes named pipes
+# kind: 1
+# options: -Z, -m 600, --mode=600, --context
+# declined: --context=some
+# folder: echo 'GET / 200' > a.log; mkdir old closed; ln -s nowhere lost; ln -s old link; chmod 0 closed
+# examples:
+#   $ mkfifo pipe
+#   creates 1 file: pipe
+#   $ mkfifo pipe old/pipe
+#   creates 2 files: pipe  old/pipe
+#   $ mkfifo pipe ./pipe
+#   creates 1 file: pipe
+#   ./pipe exists already
+#   $ mkfifo link/pipe old/pipe
+#   creates 1 file: link/pipe
+#   old/pipe exists already
+#   $ mkfifo a.log
+#   a.log exists already
+#   $ mkfifo lost
+#   lost exists already
+#   $ mkfifo nofolder/pipe
+#   there is no folder nofolder
+#   $ mkfifo pipe/
+#   there is no folder pipe/
+#   $ mkfifo "my pipe" -- -odd
+#   creates 2 files: my pipe  -odd
+#   $ mkfifo -m 4600 pipe
+#   mkfifo takes only r, w and x in a mode
+#   $ mkfifo -m 9 pipe
+#   9 is not a mode, so mkfifo will refuse
+#   $ mkfifo closed/pipe
+#   no preview: you may not look inside closed
+
+# _owl_new names... : files that must not be there yet, for mkfifo and mknod
+_owl_new() {
+  local a i=-1 real=(); local -A made=()
+  _owl_real "$@" || return
+  for a in "$@"; do
+    (( i++ )); [[ $a ]] || { _owl_fails "a file needs a name"; continue; }
+    if [[ -e $a || -L $a || ${made[${real[i]}]} && $a != */ ]]; then _owl_fails "$a exists already"; continue; fi
+    _owl_hidden "$a" && return
+    [[ $a == */ ]] && { _owl_fails "there is no folder $a"; continue; }
+    [[ $a == */* && ! -d ${a%/*}/ ]] && { _owl_fails "there is no folder ${a%/*}"; continue; }
+    make+=("$a") made[${real[i]}]=1
+  done
+}
+_owl_new_mode() { # the mode after -m, for a file
+  local new mc=(); [[ $opts == *m* ]] || return 0
+  _owl_mode "${val[m]}" || { _owl_fails "${val[m]:-an empty word} is not a mode, so $cmd will refuse"; return 1; }
+  _owl_adjust 438 0 $(( 8#$(umask) )); (( new <= 0777 )) || { _owl_fails "$cmd takes only r, w and x in a mode"; return 1; }
+}
+
+_owl_mkfifo() {
+  _owl_load chmod || return
+  local opts; local -A val=()
+  _owl_all "$@" && _owl_options Zm: 'mode/m: context/Z::' "${reply[@]}" || return
+  [[ ${val[Z]} ]] && { why="--context=${val[Z]} is not covered yet"; return; }
+  (( ${#args[@]} )) || { last=fail; return; }
+  _owl_new_mode || return; _owl_enough; _owl_new "${args[@]}"
+}
+END_OF_THIS_PART
+cat > "$1/mknod.bash" <<'END_OF_THIS_PART' || return
+# mknod: makes pipes and the files that stand for devices
+# kind: 1
+# options: -Z, -m 600, --mode=600, --context
+# declined: --context=some
+# folder: echo 'GET / 200' > a.log; mkdir old closed; ln -s nowhere lost; chmod 0 closed
+# examples:
+#   $ mknod pipe p
+#   creates 1 file: pipe
+#   $ mknod old/pipe p
+#   creates 1 file: old/pipe
+#   $ mknod "my pipe" p
+#   creates 1 file: my pipe
+#   $ mknod a.log p
+#   a.log exists already
+#   $ mknod lost p
+#   lost exists already
+#   $ mknod nofolder/pipe p
+#   there is no folder nofolder
+#   $ mknod disk b 8 0
+#   only root may make a device
+#   $ mknod disk b 8
+#   mknod needs two numbers after b
+#   $ mknod pipe p 1 2
+#   mknod will refuse 1, because nothing may come after p
+#   $ mknod disk x 8 0
+#   mknod does not know the type x, only b, c, u and p
+#   $ mknod disk b 8 zero
+#   zero is not a number mknod can use
+#   $ mknod -m 9 pipe p
+#   9 is not a mode, so mknod will refuse
+#   $ mknod closed/pipe p
+#   no preview: you may not look inside closed
+
+_owl_mknod() {
+  _owl_load chmod && _owl_load mkfifo || return
+  local opts n i k; local -A val=()
+  _owl_all "$@" && _owl_options Zm: 'mode/m: context/Z::' "${reply[@]}" || return
+  [[ ${val[Z]} ]] && { why="--context=${val[Z]} is not covered yet"; return; }
+  _owl_new_mode || return
+  (( ${#args[@]} > 1 )) || { last=fail; return; }
+  n=4; [[ ${args[1]} == p* ]] && n=2
+  (( ${#args[@]} < n )) && { _owl_fails "mknod needs two numbers after ${args[1]}"; return; }
+  (( ${#args[@]} > n )) && { _owl_fails "mknod will refuse ${args[n]}, because nothing may come after ${args[n-1]}"; return; }
+  if [[ ${args[1]} != p* ]]; then
+    [[ ${args[1]} == [bcu]* ]] || { _owl_fails "mknod does not know the type ${args[1]}, only b, c, u and p"; return; }
+    for i in "${args[@]:2}"; do
+      [[ $i =~ ^(0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)$ ]] || { _owl_fails "$i is not a number mknod can use"; return; }
+      (( ${#i} < 8 )) || { why="a device number as large as $i is not covered yet"; return; }
+    done
+    (( args[2] < 4096 && args[3] < 1048576 )) || { why="device numbers as large as these are not covered yet"; return; }
+  fi
+  n=${#make[@]}; _owl_new "${args[0]}"; [[ $why || ${args[1]} == p* ]] && return
+  (( ${#make[@]} > n )) || return 0
+  if (( EUID )) && [[ ! $root ]]; then make=("${make[@]:0:n}"); _owl_fails "only root may make a device"; return; fi
+  k=char; [[ ${args[1]} == b* ]] && k=block; i=$(( args[2] )):$(( args[3] ))
+  if [[ -e /sys/dev/$k/$i ]]; then i=$(realpath -- "/sys/dev/$k/$i"); note+=("${args[0]} will be another way to reach the device ${i##*/}"); else note+=("there is no device $i at the moment"); fi
+}
+END_OF_THIS_PART
+cat > "$1/mktemp.bash" <<'END_OF_THIS_PART' || return
+# mktemp: makes an empty file or folder with a name nobody else has
+# kind: 1
+# options: -d, -q, -u, -p old, --directory, --quiet, --dry-run, --tmpdir=old, --suffix=.log
+# declined: none
+# folder: mkdir old closed; chmod 0 closed
+# examples:
+#   $ mktemp new.XXXX
+#   creates 1 file: new.XXXX
+#   the last Xs become random letters
+#   $ mktemp
+#   creates 1 file: /tmp/tmp.XXXXXXXXXX
+#   the last Xs become random letters
+#   $ mktemp -d
+#   creates 1 folder: /tmp/tmp.XXXXXXXXXX
+#   the last Xs become random letters
+#   $ mktemp -d old/new.XXXXXX
+#   creates 1 folder: old/new.XXXXXX
+#   the last Xs become random letters
+#   $ mktemp -p old
+#   creates 1 file: old/tmp.XXXXXXXXXX
+#   the last Xs become random letters
+#   $ mktemp -p old -d XXXX.d
+#   creates 1 folder: old/XXXX.d
+#   the last Xs become random letters
+#   $ mktemp --suffix=.log new.XXX
+#   creates 1 file: new.XXX.log
+#   the last Xs become random letters
+#   $ mktemp --suffix=.log new.XXX.txt
+#   with --suffix, the name must end in X
+#   $ mktemp newXX
+#   mktemp needs at least three X in a row, in the last part of the name
+#   $ mktemp new
+#   mktemp needs at least three X in a row, in the last part of the name
+#   $ mktemp nofolder/XXXX
+#   there is no folder nofolder
+#   $ mktemp -p old /tmp/XXXX
+#   with a folder for it, the name may not start with /
+#   $ mktemp -t old/XXXX
+#   with -t, the name may not have a / in it
+#   $ mktemp a.XXX b.XXX
+#   mktemp takes only one name
+#   $ mktemp "my XXXX"
+#   creates 1 file: my XXXX
+#   the last Xs become random letters
+#   $ mktemp -u new.XXXX
+#   $ TMPDIR=old mktemp
+#   no preview: TMPDIR is set for this command only
+#   $ mktemp closed/XXX
+#   no preview: you may not look inside closed
+
+_owl_mktemp() { # the letters that take the place of the last Xs are random, so the name is shown with its Xs
+  local opts t d tmp=/tmp set= suffix f; local -A val=()
+  _owl_all "$@" && _owl_options dp:qtu 'directory/d quiet/q dry-run/u suffix/s: tmpdir/p::' "${reply[@]}" || return
+  (( ${#args[@]} < 2 )) || { _owl_fails "mktemp takes only one name"; return; }
+  [[ " ${words[*]}" == *' TMPDIR='* ]] && { why="TMPDIR is set for this command only"; return; }
+  [[ ${TMPDIR@a} == *x* && $TMPDIR ]] && tmp=$TMPDIR set=1
+  if (( ${#args[@]} )); then t=${args[0]}; else t=tmp.XXXXXXXXXX; [[ $opts == *[pt]* ]] || opts+=p; fi
+  if [[ $opts == *s* ]]; then suffix=${val[s]}; [[ $t == *X ]] || { _owl_fails "with --suffix, the name must end in X"; return; }
+  else suffix=; [[ $t == *X* ]] && suffix=${t##*X}; t=${t%"$suffix"}; fi
+  [[ $suffix != */* && $t == *XXX ]] || { _owl_fails "mktemp needs at least three X in a row, in the last part of the name"; return; }
+  if [[ $opts == *t* ]]; then
+    [[ $t != */* ]] || { _owl_fails "with -t, the name may not have a / in it"; return; }
+    d=$tmp; [[ $set ]] || d=${val[p]-/tmp}
+  elif [[ $opts == *p* ]]; then
+    [[ $t != /* ]] || { _owl_fails "with a folder for it, the name may not start with /"; return; }
+    d=${val[p]:-$tmp}
+  else d=; fi
+  [[ $sudo && $set && $opts == *[pt]* && ( $opts == *t* || ! ${val[p]} ) ]] && { why="sudo may leave TMPDIR out"; return; }
+  [[ $d ]] && t=${d%/}/$t
+  [[ $opts == *u* ]] && return                                             # only prints a name
+  f=$t$suffix
+  _owl_hidden "$f" && return
+  [[ $f == */* && ! -d ${f%/*}/ ]] && { _owl_fails "there is no folder ${f%/*}"; return; }
+  make+=("$f"); [[ $opts == *d* ]] && kind[$f]=d
+  note+=("the last Xs become random letters")
+}
 END_OF_THIS_PART
 cat > "$1/mv.bash" <<'END_OF_THIS_PART' || return
 # mv: moves or renames files and folders
@@ -1756,6 +2444,220 @@ _owl_tee() { # something | tee [-a] file...
     elif [[ -e $t ]]; then if _owl_has a append; then chg+=("$t"); what='the end of'; else over+=("$t"); fi
     else make+=("$t"); fi
   done
+}
+END_OF_THIS_PART
+cat > "$1/touch.bash" <<'END_OF_THIS_PART' || return
+# touch: makes empty files, or sets the time of files that are there
+# kind: 1
+# options: -a, -c, -f, -h, -m, -d yesterday, -r b.log, -t 202001311200, --no-create, --date=yesterday, --no-dereference,
+#     --reference=b.log, --time=atime
+# declined: -t 01010101 -t 01010102, -t 202001311200.60
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir old closed; ln -s a.log link; ln -s old/new lost; chmod 0 closed
+# examples:
+#   $ touch a.log
+#   changes the time of 1 file (10 B): a.log
+#   $ touch new
+#   creates 1 file: new
+#   $ touch a.log new ./new
+#   creates 1 file: new
+#   changes the time of 1 file (10 B): a.log
+#   $ touch "my file" -- -odd
+#   creates 2 files: my file  -odd
+#   $ touch -c new a.log
+#   changes the time of 1 file (10 B): a.log
+#   $ touch link
+#   changes the time of 1 file (10 B): a.log
+#   $ touch -h link
+#   changes the time of 1 file (5 B): link
+#   $ touch lost
+#   creates 1 file: old/new
+#   $ touch old
+#   changes the time of 1 folder: old
+#   $ touch *.txt
+#   creates 1 file: *.txt
+#   nothing matches *.txt, so that becomes the name
+#   $ touch nofolder/x
+#   there is no folder nofolder
+#   $ touch a.log/x
+#   there is no folder a.log
+#   $ touch new/
+#   there is no folder new/
+#   $ touch -d "next friday" a.log
+#   changes the time of 1 file (10 B): a.log
+#   $ touch -d soon a.log
+#   touch cannot read the time soon
+#   $ touch -t 02301200 a.log
+#   there is no such time as 02301200
+#   $ touch -r nofile a.log
+#   nofile does not exist
+#   $ touch closed/x
+#   no preview: you may not look inside closed
+#   $ touch -m /etc/passwd
+#   /etc/passwd belongs to someone else, so touch will refuse it
+#   $ touch -r a.log a.log
+
+# _owl_target NAME REAL : the file that opening this name would lead to, into f: REAL for a link. Sets fresh when it would be a new file, and
+# fails with a note when it can't be. made holds what the same command has made by then.
+_owl_target() {
+  local d; f=$1 fresh=
+  if [[ -L $1 ]]; then f=${2#"$PWD"/}; [[ -L $f ]] && { _owl_fails "$1 is a link that leads in a circle"; return 1; }; fi
+  [[ ! -e $f ]] || return 0
+  [[ $1 ]] || { _owl_missing "$1"; return 1; }; _owl_hidden "$1" && return 1; _owl_hidden "$f" && return 1
+  [[ $f == */ ]] && { _owl_fails "there is no folder $1"; return 1; }
+  if [[ $f == */* && ! -d ${f%/*}/ ]]; then _owl_fails "there is no folder ${f%/*}"; return 1; fi
+  fresh=1; [[ $1 == *[*?]* ]] && note+=("nothing matches $1, so that becomes the name"); return 0
+}
+_owl_blocked() { # name : with -c a missing name is fine, but not when a file stands where a folder should be
+  local d=$1; while [[ ! -e $d && $d == */* ]]; do d=${d%/*}; done; [[ -e $d && ! -d $d ]] && _owl_fails "$d is not a folder"
+}
+
+_owl_touch() {
+  needs=checked
+  local a f fresh w i=-1 l=() opts both= at= real=() keys=(); local -A val=() made=()
+  _owl_all "$@" && _owl_options acd:fhmr:t: 'no-create/c date/d: no-dereference/h reference/r: time/T:' "${reply[@]}" || return
+  _owl_twice t || _owl_twice T && return
+  (( ${#args[@]} )) || { last=fail; return; }
+  if [[ $opts == *T* ]]; then
+    w=${val[T]}; case $w in ?*) for a in access/a atime/a use/a modify/m mtime/m; do [[ $a == "$w"* ]] && { opts+=${a#*/}; w=; break; }; done ;; esac
+    [[ $w || ! ${val[T]} ]] && { _owl_fails "touch does not know --time=${val[T]}"; return; }
+  fi
+  if [[ $opts == *t* ]]; then
+    [[ $opts == *[dr]* ]] && { _owl_fails "touch takes only one of -t, -d and -r"; return; }
+    w=${val[t]}; [[ $w =~ ^([0-9]{8}|[0-9]{10}|[0-9]{12})(\.[0-9]{2})?$ ]] || { _owl_fails "touch cannot read the time $w"; return; }
+    a=${BASH_REMATCH[1]} w=${BASH_REMATCH[2]#.}; w=${w:-00}; (( 10#$w > 59 )) && { why="a time with $w seconds is not covered yet"; return; }
+    case ${#a} in 8) printf -v a '%(%Y)T%s' -1 "$a" ;; 10) if (( 10#${a:0:2} < 69 )); then a=20$a; else a=19$a; fi ;; esac
+    command date -d "${a:0:4}-${a:4:2}-${a:6:2} ${a:8:2}:${a:10:2}:$w" &>/dev/null || { _owl_fails "there is no such time as ${val[t]}"; return; }
+  elif [[ $opts == *r* ]]; then
+    a=${val[r]}; if [[ $opts == *h* && -L $a ]]; then :; elif [[ ! -e $a ]]; then _owl_missing "$a"; return; elif [[ $opts != *d* ]]; then at=$a; fi
+  fi
+  [[ $opts == *d* ]] && { command date -d "${val[d]}" &>/dev/null || { _owl_fails "touch cannot read the time ${val[d]:-in an empty word}"; return; }; }
+  [[ $opts == *[dtr]* ]] || { [[ $opts == *a* && $opts != *m* || $opts == *m* && $opts != *a* ]] || both=1; }   # both times, to now
+  _owl_enough; _owl_real "${args[@]}" || return
+  for a in "${args[@]}"; do
+    (( i++ )); [[ $a == - ]] && continue                                              # this means the output, mostly the terminal
+    if [[ $opts == *h* ]]; then
+      f=$a fresh=; [[ -e $a || -L $a ]] || { _owl_hidden "$a" && return; [[ $opts == *c* ]] || _owl_missing "$a"; continue; }
+    elif [[ $opts == *c* && ! -e $a ]]; then _owl_hidden "$a" && return; _owl_blocked "$a"; continue
+    elif [[ -e $a && ! -L $a ]]; then f=$a fresh=                          # the same as _owl_target says, but faster
+    else _owl_target "$a" "${real[i]}" || { [[ $why ]] && return; continue; }; fi
+    if [[ $fresh ]]; then [[ ${made[${real[i]}]} ]] || make+=("$f"); made[${real[i]}]=1; continue; fi
+    if (( EUID )) && [[ ! $root ]]; then
+      if [[ $opts == *h* && -L $f ]]; then w=; [[ $(stat -c %u -- "$f") == "$EUID" ]] && w=1; elif [[ -O $f ]]; then w=1; else w=; [[ $both && -w $f ]] && w=1; fi
+      [[ $w ]] || { _owl_fails "$f belongs to someone else, so touch will refuse it"; continue; }
+    fi
+    if [[ ! -w $f && ! -L $f && ! $sudo ]] && (( ! EUID || 8#$(stat -c %a -- "$f") & 0200 )); then why="$f cannot be changed: its disk is read-only, or the file is locked"; return; fi
+    [[ $at && $at -ef $f && $opts != *h* || ${made[${real[i]}]} ]] || l+=("$f")
+    [[ $opts == *h* ]] || made[${real[i]}]=1
+  done
+  [[ $opts == *h* ]] && { _owl_once "${l[@]}" || return; l=("${reply[@]}"); }
+  chg+=("${l[@]}") what='the time of'
+}
+END_OF_THIS_PART
+cat > "$1/truncate.bash" <<'END_OF_THIS_PART' || return
+# truncate: cuts files off, or makes them longer
+# kind: 1
+# options: -c, -s 9, -r b.log, --no-create, --size=9, --size=+1K, --reference=b.log
+# declined: -o, --io-blocks, -s 99T
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; cp b.log c.log; mkdir old closed; ln -s a.log link; ln -s nowhere lost; echo 1 > 'my file'; chmod 444 c.log; chmod 0 closed
+# examples:
+#   $ truncate -r b.log a.log
+#   changes the length of 1 file (10 B): a.log
+#   $ truncate -s 4 a.log
+#   cuts 6 B off the end of 1 file: a.log
+#   $ truncate -s 0 a.log
+#   empties 1 file (10 B): a.log
+#   $ truncate -s 4 a.log b.log new
+#   creates 1 file: new
+#   cuts 13 B off the end of 2 files: a.log  b.log
+#   $ truncate -s 1M a.log
+#   changes the length of 1 file (10 B): a.log
+#   $ truncate -s +5 a.log ./a.log
+#   changes the length of 1 file (10 B): a.log
+#   $ truncate -s -100 "my file"
+#   empties 1 file (2 B): my file
+#   $ truncate -s "<10" a.log b.log
+#   cuts 1 B off the end of 1 file: b.log
+#   $ truncate -s %4 a.log
+#   changes the length of 1 file (10 B): a.log
+#   $ truncate -s 0 link
+#   empties 1 file (10 B): a.log
+#   $ truncate -s 0 lost
+#   creates 1 file: nowhere
+#   $ truncate -c -s 0 new
+#   $ truncate -s 0 old
+#   old is a folder, so truncate skips it
+#   $ truncate -s 5x a.log
+#   5x is not a size, so truncate will refuse
+#   $ truncate -s 0 nofolder/x
+#   there is no folder nofolder
+#   $ truncate -s 0 *.txt
+#   creates 1 file: *.txt
+#   nothing matches *.txt, so that becomes the name
+#   $ truncate -s 0 c.log
+#   no preview: you may not change c.log
+#   $ truncate -s 0 closed/x
+#   no preview: you may not look inside closed
+#   $ truncate -s 0
+
+_owl_size() { # a size such as 10, 4K or 2MB into size
+  local n m=1 b=1024 u i; [[ $1 =~ ^[[:space:]]*([+-]?)([0-9]*)(([EGKMPQRTYZgkmt])(B|D|iB)?)?$ && ( ${BASH_REMATCH[2]} || ${BASH_REMATCH[4]} && ! ${BASH_REMATCH[1]} ) ]] || return
+  n=${BASH_REMATCH[2]:-1} u=${BASH_REMATCH[4]^}; [[ ${BASH_REMATCH[5]} == [BD] ]] && b=1000
+  n=${n#"${n%%[!0]*}"}; n=${n:-0}
+  (( ${#n} < 16 )) || { why="a size of $1 is not covered yet"; return 1; }
+  if [[ $u ]]; then
+    i=KMGTPEZYRQ; i=${i%%"$u"*}; (( ${#i} < 4 )) || { why="a size of $1 is not covered yet"; return 1; }
+    m=$(( b ** (${#i} + 1) ))
+  fi
+  (( n <= (1 << 44) / m )) || { why="a size of $1 is not covered yet"; return 1; }   # not every disk can hold files of 16 TB
+  size=$(( n * m ))
+}
+_owl_truncate() {
+  _owl_load touch || return
+  local w f fresh op= size= base= old new i=-1 j=0 ino opts real=() facts=() there=() keep=() cut=0 human
+  local -A val=() now=() first=() name=(); local order=()
+  _owl_all "$@" && _owl_options cor:s: 'no-create/c io-blocks/o reference/r: size/s:' "${reply[@]}" || return
+  _owl_twice s && return
+  [[ $opts == *o* ]] && { why="--io-blocks is not covered yet"; return; }
+  [[ $opts == *[rs]* && ${#args[@]} -gt 0 ]] || { last=fail; return; }
+  if [[ $opts == *s* ]]; then
+    w=${val[s]}; w=${w#"${w%%[![:space:]]*}"}
+    case $w in ['<>/%']*) op=${w:0:1} w=${w:1}; w=${w#"${w%%[![:space:]]*}"}; [[ $w == [-+]* ]] && w=! ;; [-+]*) op=${w:0:1} ;; esac
+    _owl_size "$w" || { [[ $why ]] || _owl_fails "${val[s]:-an empty word} is not a size, so truncate will refuse"; return; }
+    [[ $op == [/%] && $size == 0 ]] && { _owl_fails "truncate cannot divide by 0"; return; }
+  fi
+  if [[ $opts == *r* ]]; then
+    [[ $opts == *s* && ! $op ]] && { _owl_fails "with --reference, truncate needs a size that starts with + - < > / or %"; return; }
+    w=${val[r]}; [[ -e $w ]] || { _owl_missing "$w"; return; }; [[ -f $w ]] || { why="$w is not a regular file"; return; }
+    base=$(stat -L -c %s -- "$w"); [[ $op ]] || size=$base
+  fi
+  _owl_enough; _owl_real "${args[@]}" || return
+  for w in "${args[@]}"; do [[ -f $w ]] && there+=("$w"); done
+  (( ${#there[@]} )) && readarray -t facts < <(stat -L -c '%d:%i %s' -- "${there[@]}" 2>/dev/null)
+  for w in "${args[@]}"; do
+    (( i++ )); [[ $opts == *c* && ! -e $w ]] && { _owl_hidden "$w" && return; _owl_blocked "$w"; continue; }
+    if [[ -e $w && ! -L $w ]]; then f=$w fresh=; else _owl_target "$w" "${real[i]}" || { [[ $why ]] && return; continue; }; fi
+    if [[ $fresh ]]; then ino=${real[i]} old=0
+    elif [[ -d $f ]]; then _owl_fails "$f is a folder, so truncate skips it"; continue
+    elif [[ ! -f $f ]]; then _owl_fails "$f is not a regular file, so truncate skips it"; continue
+    elif [[ ! -w $f && ! $sudo ]]; then why="you may not change $f"; return
+    else ino=${facts[j]% *} old=${facts[j++]##* }; fi
+    if [[ ! ${first[$ino]} ]]; then order+=("$ino") name[$ino]=$f first[$ino]=$old; [[ $fresh ]] && first[$ino]=new; fi
+    old=${now[$ino]:-$old}; (( ${#base} )) && old=$base
+    case $op in
+      '') new=$size ;; +) new=$(( old + size )) ;; -) new=$(( old > size ? old - size : 0 )) ;;
+      '<') new=$(( old < size ? old : size )) ;; '>') new=$(( old > size ? old : size )) ;;
+      /) new=$(( old / size * size )) ;; %) new=$(( (old + size - 1) / size * size )) ;;
+    esac
+    now[$ino]=$new
+  done
+  for ino in "${order[@]}"; do
+    f=${name[$ino]} new=${now[$ino]} old=${first[$ino]}
+    if [[ $old == new ]]; then make+=("$f")
+    elif (( new > old )); then chg+=("$f") what='the length of'; _owl_mark
+    elif (( new < old && new )); then keep+=("$f") cut=$(( cut + old - new ))
+    elif (( new < old )); then chg+=("$f") what=empties; _owl_mark; fi
+  done
+  (( ${#keep[@]} )) && { _owl_human $cut; chg+=("${keep[@]}") what="cuts $human off the end of"; _owl_mark; }
 }
 END_OF_THIS_PART
 }

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+process.umask(0o022); // the demo's files are 644 and its folders 755
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'),
   Preview = createRequire(import.meta.url)(root + '/docs/preview.js'),
   dir = mkdtempSync(join(tmpdir(), 'bashowl-demo-'));
@@ -25,7 +26,7 @@ mv -i draft.txt notes.txt|mv app.log backup/app.log build|mv draft.txt draft.txt
 cp *.log backup|cp *.log $dest|cp draft.txt notes.txt|cp draft.txt copy.txt|cp build new|cp -r build new|cp -r build photos|cp -r backup build|cp -r build build|cp notes.txt nowhere/|cp -n *.log backup|cp -i app.log backup|cp nofile x|cp -a photos copy|cp app.conf app.conf.bak|cp names.txt photos/|cp -r backup/ new|cp -r build/* build backup|cp -r build/tmp build photos|cp -r build build/* backup|cp -r build ./build backup|cp app.log app.log photos|cp -n draft.txt draft.txt|mv -n draft.txt draft.txt|mv app.log app.log photos
 sed -i 's/staging/www/' app.conf|sed -i s/80/8080/ app.conf|sed -i 's/a/b/g' names.txt|sed -i 's/zzz/y/' app.conf|sed -i.bak 's/staging/www/' app.conf|sed -in 's/staging/www/' app.conf|sed -i 's/e/3/' names.txt app.conf|sed -i 's/x/y/' nofile|sed -i 's/x/y/' build|sed 's/staging/www/' app.conf|sed -i 's/a/b/' names.txt ./names.txt|sed -i.bak 's/a/b/' names.txt names.txt.bak|sed -i 's/a/b/' build names.txt
 sort names.txt > names.txt|sort names.txt > sorted.txt|echo hi > notes.txt|echo hi >> notes.txt|echo hi > new.txt|echo hi >> new.txt|cat *.log > all.log|cat app.log > nowhere/x|echo hi > backup|echo hi > "$dest/x"|ls > /dev/null|> notes.txt|echo hi > photos/list.txt
-chmod 600 app.conf|chmod 777 *.log|chmod -R 777 .|chmod -R 755 build|chmod +x draft.txt|chmod 644 nofile|chmod 600 *.zip|chmod -R a+r photos backup|chmod 600 app.conf app.conf ./app.conf
+chmod 600 app.conf|chmod 777 *.log|chmod -R 777 .|chmod -R 755 build|chmod +x draft.txt|chmod 644 nofile|chmod 600 *.zip|chmod -R a+r photos backup|chmod 600 app.conf app.conf ./app.conf|chmod 644 app.conf|chmod go-r notes.txt build|chmod +w notes.txt|chmod a+w notes.txt photos|chmod u=rw,go= notes.txt|chmod -R go-rX build|chmod g=rw *.log|chmod =r notes.txt
 cp $(ls) backup|mv ${'`ls`'} x|echo hi|ls|cat notes.txt|mv "draft.txt|mv draft.txt|cp *.log
 `
   .trim()

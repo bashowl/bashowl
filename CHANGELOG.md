@@ -20,6 +20,19 @@ New:
 - `rm d/*` in a folder with 100,000 files took over 5 seconds and showed nothing. Now it takes about 0.2: it looks at the first names and
   says "at least". `mv`, `cp`, `install`, `ln`, `rmdir`, `unlink` and `shred` say "no preview" when there are more than 1,500 names.
 
+Silence now means that nothing changes:
+
+- A command without a preview shows one dim line: "no preview for apt yet", or "bashowl doesn't know aws, so it can't say what this does".
+- A command that runs other code says what would run, as in `./install.sh`, `bash -c '...'`, `curl ... | bash`, `ssh` and `xargs`. So do
+  your own functions, and `$(...)` in a harmless command.
+- Uses that only read stay silent, among them `date`, `sort a.txt`, `git status`, `systemctl status` and `apt list`.
+- `git` shows a line for every command that isn't previewed, such as `git push` and `git stash`.
+- `./mv a b` was previewed like `mv`, but it can be any program. It now says that it runs ./mv.
+- Two pasted lines, `cp a b` and then `mv c d`, were read as one long `cp`. Several lines at once now get "no preview".
+- `sed 's/a/b/w file'` writes a file also without `-i`, and showed nothing. It now gets "no preview".
+- `nohup` says that the output goes to nohup.out, unless it is sent elsewhere.
+- With `shopt -s nocasematch`, options such as `-a` and `-A` could be mixed up.
+
 Settings and explain:
 
 - `BASHOWL_LIMIT=0` or a word said "some of these files could not be read", and `08` meant no limit. Now anything but a whole number from 1 up
@@ -32,6 +45,7 @@ Wrong previews that are fixed:
 - `chmod 777` came with a warning, but `chmod a+w` and `chmod 666` let everybody change a file too. Now they all do.
 - `chmod 600 a.log; echo hi >> b.log` said "changes the end of 2 files". Each kind of change now has its own row.
 - `sudo rm /root/x` said that /root/x does not exist, when you only may not look inside /root. It now gets "no preview".
+- `chown -R` and `chgrp -R` with the same owner said nothing about a setgid file in a setgid folder. Linux takes that bit off the file.
 - `touch .//new` said that it creates /new. The row now names the file without the slash.
 - `rm -r folder` where a disk is attached inside: the preview showed the folder as gone. It stays, and rm ends with an error. In Ubuntu 22.04
   rm also has a bug there and leaves out the file after an empty disk. The preview says which one.

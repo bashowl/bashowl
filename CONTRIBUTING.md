@@ -64,6 +64,9 @@ This is the best way to start. Every command is one small function in `src/engin
 Then open a pull request. GitHub runs every check on all six systems, in containers and also with commands that delete files. That takes
 about ten minutes. A check that fails turns the pull request red, and the summary of the run shows the numbers for each system.
 
+The commands are new in every run, so a run can also find an old mistake that has nothing to do with your change. The line above it
+names the seed: `python3 tests/truth.py 1000 --seed 563182` makes up the same commands again.
+
 If your command deletes files or needs root, its test runs only inside a container. Install one (`sudo apt install podman`) and run:
 
 ```

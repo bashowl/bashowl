@@ -30,7 +30,7 @@
 
 _owl_into() { if [[ $dir == . || $1 == /* ]]; then dir=$1; else dir=${dir%/}/$1; fi; }    # each -C starts from the one before it
 _owl_tar() {
-  needs=folder
+  (( $# )) || { last=fail; return; }; needs=folder
   local all=() w f= dir=. x= i=0 bundle c e
   for w in "$@"; do _owl_expand "$w" || return; all+=("${reply[@]}"); done
   while (( i < ${#all[@]} )); do

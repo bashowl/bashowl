@@ -666,7 +666,7 @@ _owl_command() { # separator words... : one command from the line
       false) last=fail ;;
       export | declare | typeset | local | readonly | read | mapfile | readarray | unset | eval | source | . | set | shopt | pushd | popd | let | trap | exec | alias | unalias | getopts | umask)
         frozen="an earlier part of this line changes the shell first" ;;
-      *) if _owl_knows "$cmd"; then _owl_load "$cmd" || return; rule=_owl_${cmd//[!a-zA-Z0-9_]/_} last=ok; [[ $cmd == git && $# == 0 ]] && last=unknown; (( $# )) && $rule "$@"; fi ;;
+      *) if _owl_knows "$cmd"; then _owl_load "$cmd" || return; rule=_owl_${cmd//[!a-zA-Z0-9_]/_} last=ok; $rule "$@"; fi ;;
     esac
   fi
   [[ ! $why && ! $root ]] && (( EUID )) && { _owl_allowed; [[ ! $why && $rule ]] && declare -F "${rule}_allowed" >/dev/null && "${rule}_allowed"; }
@@ -1017,6 +1017,7 @@ cat > "$1/find.bash" <<'END_OF_THIS_PART' || return
 #   no preview: -quit together with -delete is not covered yet
 
 _owl_find() { # looks with the same words, but writes down a name wherever the real one would delete it
+  (( $# )) || return
   local w x= run=() roots=() real=() list=() del_it= bad= prune= deep= empty_too= links= mix= only_files= started= late= able= t s p q full stay=; local -A gone=() near=()
   for w in "$@"; do
     _owl_expand "$w" || return
@@ -1115,6 +1116,7 @@ cat > "$1/git.bash" <<'END_OF_THIS_PART' || return
 #   $ git status
 
 _owl_git() {
+  (( $# )) || { last=fail; return; }
   local g=(git -c core.fsmonitor=false -c core.pager=cat -c core.quotepath=false) sub=$1 a b p k=(); shift
   last=unknown needs=folder unnamed=1                                # git decides by itself which files it changes
   [[ $sub == @(clean|reset|checkout|restore|branch) ]] || return
@@ -1181,6 +1183,7 @@ cat > "$1/kill.bash" <<'END_OF_THIS_PART' || return
 #   there is no process 99999999
 
 _owl_kill() {
+  (( $# )) || { last=fail; return; }
   local w sig=TERM verb p i t=() want=
   for w in "$@"; do
     _owl_expand "$w" || return
@@ -1206,7 +1209,7 @@ cat > "$1/killall.bash" <<'END_OF_THIS_PART' || return
 # killall: stops every program with this name
 # kind: 3
 # options: -9, -KILL, -15, -TERM
-# declined: -HUP, -e, -i, -I, -o 1h, -q, -r, -s KILL, -u root, -v, -w, -y 1h, -g, --wait
+# declined: another-name, -HUP, -e, -i, -I, -o 1h, -q, -r, -s KILL, -u root, -v, -w, -y 1h, -g, --wait
 # folder: true
 # examples:
 #   $ killall no-such-program
@@ -1216,6 +1219,7 @@ cat > "$1/killall.bash" <<'END_OF_THIS_PART' || return
 #   $ killall -i no-such-program
 #   no preview: -i is not covered yet
 #   $ killall -u root no-such-program
+#   no preview: -u is not covered yet
 #   $ killall $(cat name)
 #   no preview: $(cat name) is only known once it runs
 
@@ -1387,7 +1391,7 @@ cat > "$1/pkill.bash" <<'END_OF_THIS_PART' || return
 # pkill: stops programs by their name
 # kind: 3
 # options: -f, -x, -9, -KILL, -15, -TERM
-# declined: -HUP, -u root, -n, -o, -P 1, -t pts/0, -e, -i, --signal=9, --exact, --full
+# declined: another-name, -HUP, -u root, -n, -o, -P 1, -t pts/0, -e, -i, --signal=9, --exact, --full
 # folder: true
 # examples:
 #   $ pkill no-such-program
@@ -1397,13 +1401,15 @@ cat > "$1/pkill.bash" <<'END_OF_THIS_PART' || return
 #   $ pkill -9 no-such-program
 #   no process matches no-such-program
 #   $ pkill -u root no-such-program
+#   no preview: -u is not covered yet
 #   $ pkill $(cat name)
 #   no preview: $(cat name) is only known once it runs
 
 _owl_pkill() {
-  _owl_words "$@" || return; (( ${#args[@]} == 1 )) || return
+  (( $# )) || { last=fail; return; }; _owl_words "$@" || return
   local o=() l f; type -P pgrep >/dev/null || { why="this needs pgrep, from the procps package"; return; }
   for f in "${flags[@]}"; do case $f in -f) o+=(-f) ;; -x) o+=(-x) ;; -9 | -KILL | -TERM | -15) ;; *) why="$f is not covered yet"; return ;; esac; done
+  (( ${#args[@]} )) || return; (( ${#args[@]} == 1 )) || { why="more than one name is not covered yet"; return; }
   [[ $cmd == killall ]] && o=(-x)
   readarray -t l < <(pgrep -l "${o[@]}" -- "${args[0]}" 2>/dev/null); l=("${l[@]#* }")
   if (( ${#l[@]} )); then warn+=("stops ${#l[@]} process$( (( ${#l[@]} > 1 )) && echo es): ${l[*]:0:6}"); else _owl_fails "no process matches ${args[0]}"; fi
@@ -1576,7 +1582,7 @@ cat > "$1/sed.bash" <<'END_OF_THIS_PART' || return
 #   no preview: a script with q may stop before the last file
 
 _owl_sed() {
-  needs=folder
+  (( $# )) || { last=fail; return; }; needs=folder
   local w f in_place= script= want= suffix= opts=() files=() d l n b keys=() i=0; local -A seen=()
   for w in "$@"; do
     _owl_expand "$w" || return
@@ -1658,7 +1664,7 @@ cat > "$1/tar.bash" <<'END_OF_THIS_PART' || return
 
 _owl_into() { if [[ $dir == . || $1 == /* ]]; then dir=$1; else dir=${dir%/}/$1; fi; }    # each -C starts from the one before it
 _owl_tar() {
-  needs=folder
+  (( $# )) || { last=fail; return; }; needs=folder
   local all=() w f= dir=. x= i=0 bundle c e
   for w in "$@"; do _owl_expand "$w" || return; all+=("${reply[@]}"); done
   while (( i < ${#all[@]} )); do

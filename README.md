@@ -40,7 +40,7 @@ with `make deb`, which needs `debhelper`. `bashowl off` turns it off in one term
 | `chmod`, `chown`, `chgrp` | whose permissions, owner or group change, with a warning when everybody may write to a file |
 | `touch`, `mkdir`, `mktemp`, `mkfifo`, `mknod` | what would be created, or that it is there already |
 | `truncate` | how much would be cut off |
-| `tar x` | which existing files the archive would replace |
+| `tar` | which files an archive would replace or create, and which archive a new one overwrites |
 | `git reset --hard`, `git checkout --`, `git restore`, `git branch -D` | the edits or commits that would be lost |
 | `kill`, `pkill`, `killall` | which programs would stop |
 
@@ -72,12 +72,12 @@ These are the numbers for the code as it is now:
 
 | System | bash | Exactly right | Of these, deletions | Said "no preview" |
 |---|---|---|---|---|
-| Debian 12 | 5.2.15 | 1,325 of 1,325 | 254 | 202 |
-| Debian 13 | 5.2.37 | 1,332 of 1,332 | 254 | 195 |
-| Debian testing | 5.3.15 | 1,339 of 1,339 | 281 | 188 |
-| Ubuntu 22.04 | 5.1.16 | 1,320 of 1,320 | 288 | 207 |
-| Ubuntu 24.04 | 5.2.21 | 1,333 of 1,333 | 273 | 194 |
-| Fedora 45 | 5.3.15 | 1,318 of 1,318 | 247 | 209 |
+| Debian 12 | 5.2.15 | 1,414 of 1,414 | 279 | 245 |
+| Debian 13 | 5.2.37 | 1,412 of 1,412 | 253 | 247 |
+| Debian testing | 5.3.15 | 1,419 of 1,419 | 293 | 240 |
+| Ubuntu 22.04 | 5.1.16 | 1,424 of 1,424 | 250 | 235 |
+| Ubuntu 24.04 | 5.2.21 | 1,426 of 1,426 | 262 | 233 |
+| Fedora 45 | 5.3.15 | 1,406 of 1,406 | 287 | 253 |
 
 Deletions are `rm`, `find -delete` and `git clean`. About a third of all commands come from a fixed list of old mistakes, and the rest are random.
 [The latest runs](https://github.com/bashowl/bashowl/actions/workflows/check.yml) show their own numbers, which differ a little each time.

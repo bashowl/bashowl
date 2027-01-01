@@ -15,7 +15,7 @@ rows that stand under it, and do what they say. The container has no network, an
 computer except one new folder under /tmp and the plugin, which it cannot change.
 """
 
-import argparse, atexit, collections, concurrent.futures, hashlib, inspect, json, os, random, re, shutil, stat, subprocess, sys, tempfile
+import argparse, atexit, collections, concurrent.futures, hashlib, inspect, json, os, random, re, shlex, shutil, stat, subprocess, sys, tempfile
 import images, rules
 
 ap = argparse.ArgumentParser(formatter_class=argparse.RawDescriptionHelpFormatter, description=__doc__)
@@ -109,6 +109,7 @@ F = [
     '.env',
     'x[1].txt',
     '-odd',
+    '-dir/x',
     'über.txt',
     'run.sh',
 ]
@@ -356,6 +357,52 @@ def cmd():
     return k, c
 
 
+def tar_cmd():
+    """Any of what tar does, with its options as words in any order or as letters in the first word."""
+    job = R.choice(['x'] * 8 + ['c'] * 5 + ['r', 'r', 'u', 'A', 'delete', 't', 'd'])
+    f = R.choice(['t.tar'] * 3 + ['dot.tar', 'dot.tar', 'more.tar', 't.tgz'])
+    member = lambda: R.choice(['src', 'src/', 'docs', 'src/main.c', 'src/inc', 'docs/img', 'notes.txt', 'a.log', './src', 'nofile', 'link.txt', 'link', "'*.c'", 'b.log', 'hard.log', 'empty'])
+    both = ['-v', '--verbose', '-p', '-m', '--no-same-owner', '--numeric-owner', '--totals', '--checkpoint=1', '-R', '--warning=no-timestamp', '--quoting-style=shell', '--show-transformed-names', '--force-local', '-i', '-B', '-b 20', '--utc', '--full-time']
+    pick = ["--exclude='*.c'", '--exclude=inc', '--exclude=src', '-X skip', '--exclude-from=skip', '--anchored', '--no-anchored', '--wildcards', '--no-wildcards', '--ignore-case', '--no-recursion', '--recursion', '--exclude-vcs', '--exclude-backups', '--no-wildcards-match-slash']
+    pick += ['--transform=s,src,new,', '--xform=s/a/b/', '--strip-components=1', '--strip-components 1', '--strip=2', '-T list', '--files-from=list', '--null', '--no-null', '--unquote', '--add-file=-odd', '-N 2001-01-01', '--newer-mtime=2030-01-01', '-P']
+    to = ['-C build', '-C docs', '-C src/', '-Csrc', '--directory=docs', '-C empty', '-C link', '-C other', '-C nodir', '-C ./src/..']
+    rare = ['-k -U', '--mode=zzz', '-O', '--to-command=cat', '-M', '-G', '-g snap', '-I false', '-W', '--index-file=new.txt', '--index-file=a.log', '-z', '-J', '-H ustar', '-H nope', '--nope', '-t', '-w', '--occurrence', '-K src/main.c', '--restrict', '--same-owner', '-o', '--sort=name', '-V x', '--help', '-C']
+    opts, words = [], []
+    if job == 'x':
+        opts += options(both + ['-h', '--delay-directory-restore', '--no-same-permissions', '-s'])
+        opts += options(['-k', '--keep-old-files', '--skip-old-files', '--keep-newer-files', '--overwrite', '--overwrite-dir', '--no-overwrite-dir', '--keep-directory-symlink', '--backup', '--backup=numbered', '--backup=simple', '--suffix=.old', '--one-top-level', '--one-top-level=top'] + (['-U', '--unlink-first', '--recursive-unlink'] * 2 if A.removals else [])) if R.random() < 0.7 else []
+        opts += [R.choice(pick)] * (R.random() < 0.35) + [R.choice(to)] * (R.random() < 0.4)
+        words = [member() for _ in range(R.choice([0, 0, 0, 1, 2]))]
+        opts += [R.choice(['-z', '--gzip', '--gunzip', '-I gzip'])] if f == 't.tgz' and R.random() < 0.6 else []
+    elif job in 'cru':
+        f = R.choice([f, 'new.tar', 'new.tar'] + (['a.log', 'src/new.tar', 'nodir/x', 'src', 'link.txt', 'lost', './new.tgz', 'new.tar.gz'] if job == 'c' else ['a.log', 'more.tar']))
+        opts += options(both + ['-h', '-S', '-l', '--ignore-failed-read', '--one-file-system', '--hard-dereference', '--owner=root', '--mode=a+r', '--mtime=2020-01-01', '--sort=name', '--sort=inode', '-H posix', '-H ustar', '--format=v7', '--posix', '--clamp-mtime'])
+        opts += [R.choice(pick)] * (R.random() < 0.3) + [R.choice(to)] * (R.random() < 0.15)
+        if job == 'c':
+            opts += R.choice([[], [], ['-z'], ['-a'], ['-z', '-a'], ['-W'], ['--backup'], ['--backup=t'], ['-I gzip'], ['--gzip'], ['-g snap'], ['--lzop']])
+        opts += ['--remove-files'] if A.removals and R.random() < 0.25 else []
+        words = names([1, 1, 2]) if R.random() < 0.93 else []
+    elif job == 'delete':
+        opts, words = options(['-v', '--wildcards', '--totals', '--no-recursion', '--ignore-case']), [member() for _ in range(R.choice([1, 1, 2, 0]))]
+    elif job == 'A':
+        words = [R.choice(['more.tar', 'more.tar', 'dot.tar', 'dot.tar', 'nofile', 'src', 't.tgz'])] * R.choice([1, 1, 2, 0])
+    else:
+        words = [member()] * R.choice([0, 1])
+    opts += [R.choice(rare)] * (R.random() < 0.07)
+    long = {'x': ['--extract', '--get', '--extr'], 'c': ['--create'], 'r': ['--append'], 'u': ['--update'], 'A': ['--catenate', '--concatenate'], 'd': ['--diff', '--compare'], 't': ['--list'], 'delete': ['--delete']}[job]
+    if job != 'delete' and R.random() < 0.5:  # letters first, where their words come after all of them
+        letters = [job, 'f'] + [o[1] for o in opts if re.fullmatch('-[a-zA-Z]', o) and R.random() < 0.7]
+        opts = [o for o in opts if not (re.fullmatch('-[a-zA-Z]', o) and o[1] in letters)]
+        R.shuffle(letters)
+        if R.random() < 0.4:  # with a dash, f has to come last
+            letters = [x for x in letters if x != 'f'] + ['f']
+            return ' '.join([f"tar -{''.join(letters)} {f}", mix(opts, words)])
+        return ' '.join([f"tar {''.join(letters)} {f}", mix(opts, words)])
+    opts += [R.choice(long + ['-' + job] * 2) if job != 'delete' else long[0], R.choice(['-f ' + f, '-f' + f, '--file=' + f, '--file ' + f])]
+    R.shuffle(opts)
+    return 'tar ' + mix(opts, words)
+
+
 # These say exactly what changes: a file that already has the mode or the owner isn't named. They are also tried with sudo and as root.
 MODES = ['600', '600', '644', 'a-x', '755', 'a+x', 'g-w', '777', '-x', 'go=', '700', '0644', 'u=rwX,go=', 'u-x', 'a-r', '+w', 'g=u', '000', 'u+s']
 MODES += ['-w', '+x', '=755', 'u=g', 'o=u-w', 'g+s', '1777', '2755', '00755', 'a=,u+rw', '-r', '+X', 'u+x,g=u,o-rwx', '+t', 'ug=rw', 'u+rwx', '8', 'u+z', 'a-st']
@@ -438,16 +485,7 @@ def one_cmd():
         files = names([1, 1, 2]) + R.choice([[], [], ['new.bin'], ['new.bin', './new.bin'], ['nodir/x'], ['new/'], ['a.log/x'], ['hard.log', 'b.log']])
         return k, 'truncate ' + mix([R.choice(['-s ' + size, '-s' + size, '--size=' + size])] * (R.random() < 0.95) + options(['-c', '--no-create'], ['-r a.log', '--reference=notes.txt', '-r nofile', '-o', '-s 3']) * (R.random() < 0.5), files)
     if k == 'tar':
-        f, z = R.choice([('t.tar', ''), ('t.tar', ''), ('t.tgz', 'z')])
-        if R.random() < 0.6:  # as separate words, in any order
-            l = ['-x', R.choice(['-f ' + f, '-f' + f, '--file=' + f, '--file ' + f])]
-            l += options(['-v', '-p', '-C build', '-C docs', '-C src/', '-Csrc', '--directory=docs', '-C empty', '-C link', '--verbose'], ['-k', '-O', '--strip-components=1', '-m', 'notes.txt', '-t'])
-            l += ['-z'] if z and R.random() < 0.5 else []
-            R.shuffle(l)
-            return k, 'tar ' + ' '.join(l)
-        return k, 'tar ' + R.choice(
-            [f'xf {f}', f'-xvf {f}', f'xvf {f} -C docs', f'-x{z}f {f}', f'x{z}vf {f} -C src', f'-C src -xf {f}', f'xf {f} notes.txt', f'-xf{f}', f'tf {f}', f'xkf {f}', f'xfC {f} build', f'xCf build {f}']
-        )
+        return k, tar_cmd()
     if k == 'redir':
         into = lambda: R.choice([fl] + new('new.txt', 'build/out.o', '$n', 'nodir/x', 'src', '/dev/null', 'link/main.c', './a.log', 'a.log'))()
         l = [R.choice(['>', '>', '>>', '>|', '2>', '&>', '&>>', '2>>']) + ' ' + into() for _ in range(R.choice([1, 1, 1, 2]))]
@@ -690,6 +728,7 @@ KNOWN = {
         'chmod a.log 600',
         'chmod a.log -x',
         'chmod -x -odd a.log',
+        'chmod -R 600 -- -dir || echo hi > after',
         'chmod -R -x || echo hi > after',
         'chmod src 700 -v a.log',
         'chmod -- --recursive 600 a.log',
@@ -869,6 +908,83 @@ KNOWN = {
         'tar -C docs -xf t.tar -C img',
         'tar -C docs -xf t.tar -C docs',
         'tar --directory=other --file=t.tar -C docs --extract',
+        'tar -tf t.tar -x || cp a.log new.txt',
+        'tar cf a.log notes.txt b.log',
+        'tar cf old.tar nofile || cp a.log new.txt',
+        'tar cf a.log || cp a.log new.txt',
+        'tar cf a.log --mode=zzz b.log || cp a.log new.txt',
+        'tar cf a.log -T nofile || cp a.log new.txt',
+        'tar -cfz a.tgz src',
+        'tar cf t.tar.lz -a src || cp a.log new.txt',
+        'tar cf lost src',
+        'tar cf link.txt src',
+        'tar cf - src > a.log',
+        'tar cf a.log src --backup',
+        'tar -c -f a.log -C src main.c -C ../docs notes.txt && cp b.log new.txt',
+        'tar rf t.tar b.log && cp a.log new.txt',
+        'tar rf new.tar b.log',
+        'tar rf t.tgz b.log || cp a.log new.txt',
+        'tar uf t.tar a.log src',
+        'tar Af t.tar more.tar',
+        'tar cf new.tar -- --occurrence a.log',
+        'tar cf new.tar a.log -- --clamp-mtime "x -P" -Kx || cp a.log new.txt',
+        'tar rf t.tar -- --occurrence a.log -Kx',
+        'tar xf t.tar --newer-mtime=2001-01-01 && cp a.log new.txt',
+        'tar xf t.tar -N 2030-01-01',
+        'tar cwf new.tar nofile',
+        'tar Awf t.tar nofile',
+        'tar AWf t.tar more.tar',
+        'tar rwf t.tar -C src',
+        'tar -rf new.tar --clamp-mtime || cp a.log new.txt',
+        'tar c src || cp a.log new.txt',
+        'tar Awf t.tar more.tar',
+        'tar df t.tar -g new.snar',
+        'tar -uf new.tar --unquote || cp a.log new.txt',
+        'tar -rf new.tar --unquote && cp a.log new.txt',
+        'tar --delete -- -ft.tar src || cp a.log new.txt',
+        'tar fxU t.tar --no-overwrite-dir --help || cp a.log new.txt',
+        'tar cxf t.tar --help || cp a.log new.txt',
+        'tar rf t.tar a.log -C src && cp a.log new.txt',
+        'tar uf t.tar a.log -C src || cp a.log new.txt',
+        "tar rf t.tar src --exclude='*.c'",
+        "tar uf t.tar src --exclude='*.c' || cp a.log new.txt",
+        'tar cf new.tar -z -I gzip src && cp a.log new.txt',
+        'tar cgf new.snar new.tar -N 2020-01-01 src || cp a.log new.txt',
+        'tar --delete -f t.tar src && cp a.log new.txt',
+        'tar --delete -f t.tar nofile || cp a.log new.txt',
+        'tar tf t.tar --index-file=a.log',
+        'tar xf t.tar src/main.c',
+        'tar xf t.tar src/inc/a.h -C empty',
+        'tar xf t.tar -C empty docs/img/logo.png',
+        'tar xf t.tar nofile || cp a.log new.txt',
+        'tar xf t.tar --strip-components=1',
+        'tar xf t.tar --strip 1 -C empty',
+        'tar xkf t.tar || cp a.log new.txt',
+        'tar xf t.tar --skip-old-files && cp a.log new.txt',
+        'tar xf t.tar --backup',
+        'tar xf more.tar --backup=numbered a.log --occurrence=1',
+        'tar xf more.tar && cp b.log new.txt',
+        'tar xf dot.tar && cp b.log new.txt',
+        'tar xf dot.tar --keep-directory-symlink',
+        'tar xf dot.tar -C other',
+        'tar xf dot.tar --strip-components=2',
+        'tar xf t.tar --one-top-level',
+        'tar xf t.tar --one-top-level=src',
+        'tar xf t.tar --one-top-level=top -C other src/ src',
+        'tar rf new.tar --occurrence || cp a.log new.txt',
+        'tar xf t.tar --one-top-level -P || cp a.log new.txt',
+        'tar cf new --one-top-level a.log || cp a.log new.txt',
+        'tar xf dot.tar --overwrite',
+        'tar xzf t.tar || cp a.log new.txt',
+        'tar xz < t.tgz',
+        'tar x < t.tgz || cp a.log new.txt',
+        'tar xf t.tar -O a.log',
+        'tar xwf t.tar a.log',
+        'tar --help -cf a.log src',
+        'tar xf notes.txt || cp a.log new.txt',
+        'tar xf src || cp a.log new.txt',
+        "tar xf t.tar --wildcards '*.h'",
+        "tar xf t.tar '*.h' || cp a.log new.txt",
     ],
     'git': [
         'git reset --hard -- HEAD',
@@ -893,6 +1009,23 @@ KNOWN = {
     ],
 }
 KNOWN_REMOVALS = {
+    'tar that deletes': [
+        'tar cf new.tar --remove-files src && cp a.log new.txt',
+        'tar cf src/new.tar --remove-files src || cp a.log new.txt',
+        "tar cf new.tar --remove-files --exclude='*.h' src || cp a.log new.txt",
+        'tar cf new.tar --remove-files -C docs notes.txt img',
+        'tar cf new.tar --remove-files a.log ./a.log link',
+        'tar cf new.tar --remove-files ~+/src/inc docs',
+        'tar cf new.tar --remove-files -- -odd -dir',
+        'tar rf t.tar --remove-files docs',
+        'tar xUf t.tar || cp a.log new.txt',
+        'tar xUf dot.tar',
+        'tar xf t.tar --recursive-unlink && cp b.log new.txt',
+        'tar xf t.tar --recursive-unlink src/inc',
+        'tar xf more.tar --recursive-unlink',
+        'sudo tar xf t.tar --numeric-owner',  # sudo is only in the containers
+        'tar xf more.tar -C link --recursive-unlink',
+    ],
     'no words with rm': ['rm && cp a.log new.txt', 'rm || cp a.log new.txt'],
     'find': [
         "find . -delete -name '*.log'",
@@ -1062,8 +1195,46 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         'cp a.log new >> ./a.log',
     ],
     'tar': [
-        'tar -tf t.tar -x',
         'tar xf t.tar > a.log',
+        'tar xf t.tar -C src main.c -C ../docs notes.txt',
+        'tar xf a:b',
+        'tar cf new:1.tar src',
+        'cat t.tar | tar x',
+        'tar xf t.tar -I ./run.sh',
+        'tar xf t.tar --to-command=cat',
+        'tar Af t.tar t.tgz',
+        'tar rf new.tar .//new.tar a.log',
+        'tar rf new.tar -K src/main.c',  # Fedora's tar then makes no archive
+        'tar xf dot.tar --one-top-level --delay-directory-restore',  # an error with Ubuntu's tar
+        'tar xf t.tar -C nodir -N 2030-01-01 && cp a.log new.txt',
+        'tar czf src/new.tgz --remove-files src',
+        'tar cGf new.tar --remove-files src',
+        'tar czf docs --remove-files a.log',  # sometimes tar deletes the files although it can't write the archive
+        'tar -f new.tar --index-file=new.txt a.log',
+        'tar cf new.tar --remove-files docs docs/',
+        'tar xUf dot.tar -C empty && cp a.log new.txt',  # Ubuntu's and Fedora's tar call the ./ in it an error
+        'tar rf t.tar x*.txt',  # Fedora's tar takes the [ in x[1].txt for a pattern
+        'tar xf t.tar -K src/main.c',  # Ubuntu's tar then ignores -C
+        'tar cwf new.tar.lzo --lzop src',
+        'tar cf a.log --backup a.log b.log',
+        'tar cWf a.log nofile',
+        'tar czwf src a.log',
+        'tar xf t.tar --one-top-level src',  # Ubuntu and Fedora change tar: with names and without -C, this does nothing there
+        'tar cf new.tar --one-top-level a.log',  # and this stops with an error
+        'tar xf dot.tar --recursive-unlink',  # and this doesn't empty the folder first
+        'tar xf dot.tar --one-top-level',  # hard links in it: Ubuntu's tar makes them, Debian's reports an error
+        'tar xhf dot.tar --backup=numbered',
+        'tar czf nodir/x -g new.snar docs',
+        'tar cf new.tar new.tar',
+        'tar xf t.tar a.log --index-file=./a.log',
+        'tar cf new.tar -g new.snar --remove-files docs',
+        'tar cf new.tar --remove-files a.log src/../notes.txt',
+        'tar cf new.tar --remove-files a.log -C docs notes.txt',
+        'tar xf t.tar notes.txt --strip-components=1 --one-top-level src',
+        'tar cf new.tar src --checkpoint=1 --checkpoint-action=exec=ls',
+        'TAR_OPTIONS=-k tar xf t.tar',
+        'tar czf src/new.tgz src && cp a.log new.txt',
+        'tar rf notes.txt a.log',
     ],
     'git': [
         'git reset --hard HEAD~1 > src/main.c',
@@ -1080,6 +1251,9 @@ KNOWN_LOCKED = {  # These in a folder where notes.txt is read-only. link.txt lea
 KNOWN_SHUT = {  # And these in a folder where build is read-only
     'mv': ['mv build/tmp// docs', 'mv build/tmp// build/tmp .'],
     'sed': ['sed -i s/zzz/y/ build/a.log || cp a.log new.txt'],
+    'tar': [
+        'tar xf dot.tar --recursive-unlink ./build/tmp',
+    ],
 }
 KNOWN_SETUID = {  # a.log runs with the rights of its owner and group. Linux ends that on a write, even when nothing else changes
     'truncate': [
@@ -1088,6 +1262,7 @@ KNOWN_SETUID = {  # a.log runs with the rights of its owner and group. Linux end
         "truncate -s '>1' --no-create .//a.log *.log",
         'truncate -s 5 a.log',
         "truncate -s '>1' b.log",
+        *(["sudo truncate -s '>1' a.log", 'sudo truncate -s 5 a.log'] if OURS else []),
     ],
 }
 KNOWN_CLOSED = {  # And these in a folder where nobody may look inside src: what is in it only seems not to exist
@@ -1129,8 +1304,8 @@ def examples():  # the ones in the rules. What is outside their folder, or needs
             yield 'clean' if c.startswith('git clean') else name, c, D, [], [], (top['folder'], rows, run)
 
 
-def sh(d, script, *a, answer='', root=False, env={}):  # the "|| exit" matters: never run a command anywhere but in its scratch folder
-    c = ['bash', '--norc', '-c', 'cd -- "$1" || exit\nshift\n' + script + '\nwait', 'x', d, *a]
+def sh(d, script, *a, answer='', root=False, env={}):  # the "|| exit" matters: never run a command anywhere but in its scratch folder. And no tar may fill the disk
+    c = ['bash', '--norc', '-c', 'cd -- "$1" || exit\nshift\n' + ('ulimit -f 100000\n' if 'tar' in script else '') + script + '\nwait', 'x', d, *a]
     if INSIDE:
         return subprocess.run(
             [*INSIDE[:2], '-i', *[x for k, v in (ME | env).items() for x in ('-e', f'{k}={v}')], *INSIDE[2:], *(['sudo', '-E'] if root else []), *c],
@@ -1179,7 +1354,7 @@ def known(lines, wanted, shut='', mode=0o555):
     for k, c in [(k, c) for k in lines for c in lines[k] if (A.removals or k not in KNOWN_REMOVALS) and (GIT or k != 'git')]:
         D = f'{TOP}/known-{len(os.listdir(TOP))}'
         tree(D, full=True)
-        if k == 'tar':
+        if k.startswith('tar'):
             tree(D + '-packed', full=True)
         yield k, c, D, [] if k in EXACT else [True, True], [(f'{D}/{shut}', mode)] if shut else [], wanted
 
@@ -1213,14 +1388,18 @@ def one(job):
         for p, e in zip(two, edits):
             if e:
                 open(f'{D}/{p}', 'a').write('edit\n')
-    if k == 'tar' and not example:
+    if k.startswith('tar') and not example:  # archives of another tree with the same names, one with all of it, and one that has a name twice
         subprocess.run(
-            'tar cf t.tar src docs notes.txt a.log 2>/dev/null; tar czf t.tgz src docs notes.txt 2>/dev/null',
+            """tar cf t.tar src docs notes.txt a.log 2>/dev/null; tar czf t.tgz src docs notes.txt 2>/dev/null; tar cf more.tar src 2>/dev/null
+            [ -e a.log ] && echo again >> a.log && tar rf more.tar a.log src/a.log a.log 2>/dev/null
+            tar cf dot.tar --exclude=./*.t* --exclude=closed . 2>/dev/null; true""",
             shell=True,
             cwd=D + '-packed',
         )
-        for a in ('t.tar', 't.tgz'):
-            shutil.move(f'{D}-packed/{a}', f'{D}/{a}')
+        for x in ('t.tar', 't.tgz', 'dot.tar', 'more.tar'):
+            shutil.move(f'{D}-packed/{x}', f'{D}/{x}')
+        open(D + '/list', 'w').write('src/main.c\nnotes.txt\n\ndocs/\n')
+        open(D + '/skip', 'w').write('*.h\nutil.c\n')
     for p, m in locked:
         os.chmod(p, m)
     root = k in EXACT and ('root', '', '') in edits
@@ -1245,10 +1424,15 @@ def one(job):
     base = re.match(r'(?:(?:builtin|command) )?cd (\S+)', c)
     base = base[1] if base and os.path.isdir(f'{D}/{base[1]}') else ''
 
+    swapped = [os.path.normpath(f'{D}/' + l[5:]) for l in out.splitlines() if l.startswith('over\t')]
+
     def norm(x):  # one name for each file, also when the path goes through a link to a folder
         if x.endswith('/.') or k in EXACT and x.endswith('/'):  # link/. is the folder itself
             return os.path.relpath(os.path.realpath(os.path.join(D, base, x)), os.path.realpath(D))
-        d, n = os.path.split(os.path.normpath(os.path.join(D, base, x)))
+        x = os.path.normpath(os.path.join(D, base, x))
+        d, n = os.path.split(x)
+        if k.startswith('tar') and any(x.startswith(s + '/') for s in swapped):  # its folder is a link only until tar replaces that
+            return os.path.relpath(x, D)
         return os.path.relpath(os.path.join(os.path.realpath(d), n), os.path.realpath(D))
 
     names = [norm(l.split('\t')[1]) for l in out.splitlines() if l.split('\t')[0] in ('del', 'over', 'chg')]
@@ -1279,7 +1463,17 @@ def one(job):
     times = lambda set_: [tuple(x) for x in json.loads(
         subprocess.run([*INSIDE[:2], '-i', *INSIDE[2:], 'sudo', '-E'][: 99 if look is root_snap else 0] + ['python3', '-c', TIMES, D, set_], input='\0'.join(a), capture_output=True, text=True, errors='surrogateescape', check=True).stdout)]
     was = dict(zip(a, times('1'))) if k == 'touch' else {}
-    asked = re.search('(rm: (remove|descend into)|(mv|cp): (overwrite|replace|unwritable)) ', sh(D, bare + c, answer='y\n' * 99, root=root, env=env).stderr)
+    when = {x: os.lstat(f'{D}/{x}').st_ctime_ns for x in first}
+    top = os.stat(D).st_mode
+    if 'does not write an archive to the screen' in out:  # here its output is no screen, so give it one
+        ran = sh(D, f'SHELL=/bin/bash script -qec {shlex.quote(c)} /dev/null', answer='y\n' * 99)
+    else:
+        ran = sh(D, bare + c, answer='y\n' * 99, root=root, env=env)
+    asked = re.search('(rm: (remove|descend into)|(mv|cp): (overwrite|replace|unwritable)) ', ran.stderr) or k.startswith('tar') and re.search("^(add|extract) .*\\?", ran.stdout + ran.stderr, re.M)
+    if k.startswith('tar'):
+        same = top == os.stat(D).st_mode
+        os.chmod(D, 0o755)
+        written = {x for x in when if os.path.lexists(f'{D}/{x}') and os.lstat(f'{D}/{x}').st_ctime_ns != when[x]}
     then = dict(zip(a, times(''))) if k == 'touch' else {}
     e = look(D)
     gone = {x for x in a if x not in e}
@@ -1318,6 +1512,12 @@ def one(job):
             return k, 'wrong', a != b, c, 'the warning about the rights of its owner is missing, or there is no reason for it'
     elif k in ('redir', 'dd', 'tee'):
         good = dele == gone and made == fresh and diff <= chg and all(x in a for x in chg)
+    elif k.startswith('tar'):  # what it unpacks may be the same as what was there, but then it was still written
+        good = dele == gone and made == fresh and diff <= chg and chg <= diff | written
+        folders = sum(a[x][0] == e[x][0] == 'd' and a[x][2] != e[x][2] for x in a if x in e) + (not same)
+        said = re.search(r'sets new permissions on (\d+)', out)
+        if good and not re.search('-unlink|-U|[a-zA-Z]U|--keep-newer', c) and folders != int(said[1] if said else 0):
+            return k, 'wrong', a != b, c, f'the permissions of {folders} folders changed, the preview says otherwise: {out}'
     else:
         good = dele - made == gone and made - dele == fresh and chg == diff
     return (

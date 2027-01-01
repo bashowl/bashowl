@@ -46,6 +46,8 @@ One line for each choice, newest last.
 - Ubuntu and Fedora have their own `make check-others`, so that `make check-debian` keeps meaning the systems Debian's own package has to work on.
 - tests/empty.py uses the test images too, because Fedora's plain image has no `setpriv` to become an ordinary user with.
 - tests/empty.py lets its shell print what is left in two pieces. On GitHub half an answer once counted as the whole one, and now every run would notice that.
+- tests/asks.py first checks itself on a printed text that once fooled it, because what cat prints lands behind rm's question only now and then.
+- tests/beside.py starts ble.sh two seconds late and then waits for the prompt. Looking at the screen too early now fails every time and not once in many runs.
 - With ble.sh the plugin shows nothing and says so. Previews there would need a second way to draw them, through ble.sh's own functions.
 - The line about ble.sh in a new terminal comes only when ble.sh is loaded first. Later there is no safe moment to print it, because ble.sh already draws.
 - tests/beside.py compares two shells that both load the tool, one with bashowl and one without, so that a difference can only come from us.
@@ -111,6 +113,17 @@ One line for each choice, newest last.
 - Options that take a word go through `_owl_options`, which reads them the way getopt does, also `-m700`, `--mode 700` and shortened long options. New rules should use it.
 - `tests/truth.py --only chmod,chown` makes up only these commands, so that one family can be tested with 1,000 runs in little time.
 - A rule that declines nothing says `declined: none`.
-- A write also takes the setuid bit away from a program, unless root writes. So `truncate` shows such a file and warns, even when its length stays the same.
+- A write also takes the setuid bit away from a program, unless root writes, and in some containers even then. So `truncate` shows such a file and warns, even when its length stays the same.
 - `mknod` reads in /proc/self whether this container lets root make devices, because many don't. Without that right it will refuse, and where root is only root inside the container it gets "no preview".
 - No command name in the manual page is broken at the end of a line: somebody could copy `mk-fifo`.
+- `tar` is asked itself: with `-t` what is in an archive, and with `-c --file=/dev/null` what it would pack. It then opens no files and writes nothing, as `strace` shows; the GNU manual says it only "tries to minimize input and output".
+- `tar` starts a program to unpack a compressed archive. That is done only with the programs its manual names, such as gzip, never with an unknown word after `-I`.
+- `tar` options that run a program or write a file (`-F`, `--to-command`, `--checkpoint-action=exec`, `--index-file`, `-g`) are never passed on when we ask it.
+- A list from `tar` is followed name by name, because a later name can meet what an earlier one made.
+- Ubuntu and Fedora change `tar`: some links are not followed, `--one-top-level` with names does nothing, `--recursive-unlink` keeps the folder. Those cases get no preview anywhere, so that an update can't make the answer wrong.
+- When `tar` unpacks, it also sets the permissions of folders that were there already. The preview says for how many, because people miss that.
+- In tests/truth.py no file may grow over 100 MB. A `tar -A` with its own archive once filled the disk.
+- `tar xvf a.tar | head` stops halfway, because head stops reading. The rule can't see what comes after the `|`, so with `-v` it says that this can happen.
+- `tar` compares owners by number and reads the names only from /etc/passwd and /etc/group, as `chown` does.
+- `tar czf` with `--remove-files` can delete the files although it can't write the archive, because another program does the writing. So it gets no preview where the archive can't be written.
+- `tar` options are looked up word by word, because a file after `--` may be called `--occurrence`.

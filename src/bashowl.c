@@ -57,6 +57,7 @@ extern int change_flag(int, int), function_trace_mode, error_trace_mode, unbound
 extern void *shell_variables, *global_variables, *find_variable(const char *), *bind_variable(const char *, char *, int);
 extern int variable_context;
 extern char *get_string_value(const char *);
+extern int legal_number(const char *, intmax_t *);
 extern WORD_DESC *make_word(const char *);
 extern WORD_LIST *make_word_list(WORD_DESC *, WORD_LIST *), *expand_words(WORD_LIST *);
 
@@ -184,16 +185,31 @@ static int vet(const char *w, char *blank, size_t room) {
   return quote ? 2 : 0;
 }
 
-/* Expands one word in the scope of the prompt, so that "rm $i" means your $i and not one of the engine's. */
-static int expand(const char *word) {
-  static long blanks; long i = 0; int verdict, depth = variable_context;
-  void *scope = shell_variables, *reply, *empty; WORD_LIST *l = NULL; char blank[140] = "";
+/* Could this name, far down a long list, change the answer? An option can, and so can a name that ends with a slash, . or ..,
+   the top of the system and what is right below it, and the home folder. */
+static int matters(const char *s) {
+  const char *home = get_string_value("HOME"), *b; size_t n = strlen(s), h = home ? strlen(home) : 0;
+  if (!n || *s == '-' || s[n - 1] == '/') return 1;
+  while (h && home[h - 1] == '/') h--;
+  if (h && n == h && !strncmp(s, home, h)) return 1;
+  for (b = s + n; b > s && b[-1] != '/'; b--);
+  return !strcmp(b, ".") || !strcmp(b, "..") || (*s == '/' && strspn(s, "/") == (size_t)(b - s));
+}
+
+/* Expands one word in the scope of the prompt, so that "rm $i" means your $i and not one of the engine's. With before, the number of
+   names that came earlier, a list that gets too long is cut: the first 500 names and those that matter stay, and "names" is set. */
+static int expand(const char *word, const char *before) {
+  static long blanks; long i = 0, n; intmax_t more; int cut, verdict, depth = variable_context;
+  void *scope = shell_variables, *reply, *empty; WORD_LIST *w, *l = NULL; char blank[140] = "";
   shell_variables = global_variables; variable_context = 0; setifs(find_variable("IFS"));
   if (!(verdict = vet(word, blank, sizeof blank))) l = expand_words(make_word_list(make_word(word), NULL));
   shell_variables = scope; variable_context = depth; setifs(find_variable("IFS"));
   if (verdict || !(reply = find_variable("reply"))) return verdict ? verdict : 1;
   if (*blank && (empty = find_variable("empty"))) bind_array_element(empty, blanks++, blank, 0);
-  for (; l; l = l->next) bind_array_element(reply, i++, l->word->word, 0);
+  for (n = 0, w = l; w; w = w->next) n++;
+  cut = before && n > 500 && legal_number(before, &more) && n + more > 1500;
+  if (cut) bind_variable("names", "1", 0);           /* an array of 100,000 names would take longer than all the rest */
+  for (n = 0; l; l = l->next, n++) if (!cut || n < 500 || matters(l->word->word)) bind_array_element(reply, i++, l->word->word, 0);
   return 0;
 }
 
@@ -434,7 +450,7 @@ static int say(WORD_LIST *args) {
   if (!strcmp(verb, "on")) { rl_getc_function = on_wait; rl_deprep_term_function = on_finish; enabled = 1; return 0; }
   if (!strcmp(verb, "off")) { off(); return 0; }
   if (!strcmp(verb, "status")) { printf("bashowl is %s\n", !enabled ? "off" : ble() ? "on, but can't show anything while ble.sh draws the line" : "on"); return 0; }
-  if (!strcmp(verb, "expand") && args->next) return expand(args->next->word->word);   /* used by the engine */
+  if (!strcmp(verb, "expand") && args->next) return expand(args->next->word->word, args->next->next ? args->next->next->word->word : NULL);   /* used by the engine */
   if (!strcmp(verb, "explain") && args->next && !args->next->next) {    /* without quotes only the first word would be looked at */
     char *line = resolve(args->next->word->word); pid_t kid; int st = 1; sigset_t child, before;
     sigemptyset(&child); sigaddset(&child, SIGCHLD);

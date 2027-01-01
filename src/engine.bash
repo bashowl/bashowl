@@ -9,9 +9,10 @@
 
 # ---- 1. Reading words -----------------------------------------------------------------------------
 
-# Expands one word into reply. Sets why and fails when that is not possible.
+# Expands one word into reply. Sets why and fails when that is not possible. With a second word, the number of names before this one,
+# a list that gets too long is cut, and names is set.
 _owl_expand() {
-  reply=(); bashowl expand "$1"
+  reply=(); bashowl expand "$@"
   case $? in
     0) return 0 ;; 2) why=quiet ;;                                    # a quote is still open: wait for more
     3) why="${1:0:30} is not set, so bash will stop (set -u is on)" ;;
@@ -113,14 +114,10 @@ _owl_enough() { # looks at no more names than we count
 _owl_getopt() {
   local spec=$1 o w l v r=() i hit only= exact; shift; args=() flags=()
   for w in "$@"; do
-    _owl_expand "$w" || return
-    if (( ${#reply[@]} > 500 && ${#r[@]} + ${#reply[@]} > 1500 )); then                          # one by one, they would take longer than a person waits
-      [[ $cmd == rm ]] || { why="more than 1500 names are too many to check one by one"; return 1; }
-      # rm takes its names in order, so the first 500 are right whatever follows. Of the rest, only options and the folders that matter most count
-      names=1; readarray -d '' -t hit < <(printf '%s\0' "${reply[@]:500}" | LC_ALL=C grep -zaE "^(-.*|/+([^/]+/*)?|(.*/)?\.{0,2}/*|${HOME//[!a-zA-Z0-9\/]/.+}/*)\$"; (( $? < 2 )) && printf 'read\0')
-      [[ ${hit[-1]-} == read ]] || { why="more than 1500 names could not be read"; return 1; }; unset 'hit[-1]'
-      reply=("${reply[@]:0:500}" "${hit[@]}")
-    fi
+    _owl_expand "$w" ${#r[@]} || return
+    # more than 1500 names, one by one, would take longer than a person waits, so bashowl expand has cut the list and set names.
+    # rm takes its names in order, so the first 500 are right whatever follows. Of the rest, only options and the folders that matter most count
+    [[ $names && $cmd != rm ]] && { why="more than 1500 names are too many to check one by one"; return 1; }
     r+=("${reply[@]}")
   done
   for (( i = 0; i < ${#r[@]}; i++ )); do
@@ -228,7 +225,8 @@ _owl_split() { # path : its folder into q, its last part into p
 # ---- 2. What each command would do ------------------------------------------------------------------
 # That is in rules/NAME.bash, one file for each command, and it is read only when that command is in the line.
 # Its function _owl_NAME fills: del, over, make, chg, moved, back (paths) and warn, note (sentences). back has pairs, like moved: a file, and
-# the name its old version is kept under. swap[path]=1 says that a new file takes the place of this one.
+# the name its old version is kept under. swap[path]=1 says that a new file takes the place of this one. grave has the warnings
+# that stand above "no preview" too, and top the system folders for one of them: an ordinary user would miss them there.
 
 _owl_knows() { [[ $OWL_COMMANDS == *"/$1/"* ]]; }                      # a / can't be part of a name, so nothing else matches
 _owl_load() { # name : reads its rule, once. What is not a letter, digit or _ becomes _ in the function's name
@@ -379,7 +377,7 @@ _owl_dead() { # reason : bash cannot open the file, so the whole command never s
 }
 
 _owl_main() {
-  local seg=() args=() flags=() reply=() found=() del=() over=() make=() chg=() ways=() moved=() back=() warn=() note=() empty=() old=() new=()
+  local seg=() args=() flags=() reply=() found=() del=() over=() make=() chg=() ways=() moved=() back=() warn=() note=() empty=() grave=() top=() old=() new=()
   local -A kind=() size=() swap=()
   local w IFS=$' \t\n' mine=                                         # words are still split with your own IFS
   for w in find stat diff sed tar git lsblk realpath ps pgrep command_not_found_handle; do
@@ -453,7 +451,9 @@ _owl_print() {
     for w in "${note[@]}"; do printf 'note\t%s\n' "$w"; done; for w in "${warn[@]}"; do printf 'warn\t%s\n' "$w"; done; return
   fi
   [[ $why == quiet ]] && return
-  [[ $why ]] && { (( ${#empty[@]} )) && _owl_say r "${empty[0]} is empty here"; _owl_say d "no preview: $why"; return; }
+  [[ $why ]] && { (( ${#empty[@]} )) && _owl_say r "${empty[0]} is empty here"
+    (( ${#top[@]} )) && grave+=("includes top-level system folders: ${top[*]:0:6}")
+    for w in "${grave[@]}"; do _owl_say r "$w"; done; _owl_say d "no preview: $why"; return; }
   for w in "${warn[@]}"; do _owl_say r "$w"; done
   _owl_line r deletes "${del[@]}"
   if (( ${#moved[@]} == 2 )); then _owl_say p "moves ${moved[0]} to ${moved[1]}"

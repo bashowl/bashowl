@@ -43,10 +43,11 @@ BOTH = [
 CASES = {
     'me': BOTH
     + [
-        ('rm -rf $x/*', [EMPTY, NOT_YOURS], 'theirs'),
-        ('rm -rf --no-preserve-root $x/', [EMPTY, NOT_YOURS], 'theirs'),
-        ('rm -rf --no-preserve-root a.log $x/', [EMPTY, NOT_YOURS], 'theirs'),
-        ('rm -rf $x/srv', [EMPTY, NOT_YOURS], FILES),
+        ('rm -rf $x/*', [EMPTY, 'includes top-level system folders: /boot', NOT_YOURS], 'theirs'),
+        ('rm -rf --no-preserve-root $x/', [EMPTY, ALL, NOT_YOURS], 'theirs'),
+        ('rm -rf --no-preserve-root a.log $x/', [EMPTY, ALL, NOT_YOURS], 'theirs'),
+        ('rm -rf $x/srv', [EMPTY, 'includes top-level system folders: /srv', NOT_YOURS], FILES),
+        ('rm -rf ~', ['this is your whole home folder', NOT_YOURS + 'home'], 'theirs'),  # rm can't delete the folder itself, but empties it
     ],
     'root': BOTH
     + [

@@ -761,7 +761,7 @@ KNOWN = {
         'touch closed',
         'touch -m /etc/passwd || echo hi > after',
         'touch -t 02301200 a.log || echo hi > after',
-        'touch -t 5001011200.30 a.log',
+        'touch -t 3501011200.30 a.log',  # not after 2038, which Python can't read on 32 bits
         'touch -t 01011200 -d now a.log || echo hi > after',
         'touch -r a.log -d yesterday a.log',
         'touch -r a.log a.log',

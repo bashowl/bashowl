@@ -57,7 +57,7 @@ read only when somebody types that command. Here is how `tee` was added:
    differs. Only the order of the names in a row may, because the disk decides it. Then it puts every option into the first example and looks whether the
    file is right about it. `python3 tests/rules.py tee` does all this for one command, in a second.
    `make check-debian` also runs the examples of kind 1 for real, in a container, and compares. It doesn't run those with `sudo`, `~`, `..`, a `$name` or a
-   path that starts with `/`. Make sure something really changes: a file that is replaced by the same text counts as not changed.
+   path that starts with `/`, or those that make something in /tmp. Make sure something really changes: a file that is replaced by the same text counts as not changed.
 
 2. **Write the function** `_owl_tee` below that. In its name, `_` stands for everything that isn't a letter or digit: `_owl_apt_get`. It gets the words after the command name, and it fills lists:
 
@@ -73,11 +73,12 @@ read only when somebody types that command. Here is how `tee` was added:
 
    Start with `_owl_words "$@" && _owl_only LETTERS LONG-OPTIONS || return`. The first part turns the words into names, the
    way bash would. The second part stops with "not covered yet" when it meets an option you don't handle.
+   When an option takes a word with it, as `-m 700` does, use `_owl_all "$@" && _owl_options LETTERS LONG-OPTIONS "${reply[@]}"` instead; `mkdir` shows how.
    For a command that would end with an error, call `_owl_fails "why it fails"`. It is called without words too, which mostly is an error.
    Declare every variable `local`. To use a function from another rule, call `_owl_load` with its name first, as `cp` does with `mv`.
 
    Permissions are checked for you afterwards, in `_owl_allowed` in `src/engine.bash`. If your command puts a new file in the place of an
-   old one, as `mv` does, instead of writing into it, set `needs=folder`, and if only the owner of a file may do it, as with `chmod`, `needs=owner`. For more, add a function `_owl_tee_allowed`; `rm` has one.
+   old one, as `mv` does, instead of writing into it, set `needs=folder`. When your function has checked by itself that every file in `chg` may be changed, as `chmod` does, set `needs=checked`. For more, add a function `_owl_tee_allowed`; `rm` has one.
 
 3. **Teach the test** to make up such commands: add a part to `one_cmd()` in `tests/truth.py`. `options()` picks options, `names()` picks files,
    often the same one twice or a folder with what is in it, and `mix()` puts them in any order. Include the odd cases: files that

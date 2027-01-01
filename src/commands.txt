@@ -79,11 +79,11 @@ chcon                1 no     coreutils
 chcpu                1 no     util-linux
 chfn                 1 no     passwd
 chgpasswd            1 no     passwd
-chgrp                1 no     coreutils
+chgrp                1 partly coreutils            every option; still to come with 0.6: behind sudo -u and the like; links inside a folder with -R -H are declined
 chmem                1 no     util-linux
-chmod                1 partly coreutils            --reference, -h, -H, -L and -P are declined
+chmod                1 partly coreutils            every option; still to come with 0.6: behind sudo -u and the like, and warnings for system folders
 choom                3 no     util-linux           or runs a command with these settings
-chown                1 no     coreutils
+chown                1 partly coreutils            every option; still to come with 0.6: behind sudo -u and the like, and warnings for system folders; links inside a folder with -R -H are declined
 chpasswd             1 no     passwd
 chroot               5 no     coreutils
 chrt                 3 no     util-linux           or runs a command with these settings
@@ -400,9 +400,9 @@ mawk                 5 no     mawk                 print > file writes; system()
 mcookie              4 yes    util-linux
 md5sum               4 yes    coreutils
 mdig                 4 yes    bind9-dnsutils
-mkdir                1 no     coreutils
+mkdir                1 partly coreutils            every option; still to come with 0.6: behind sudo -u and the like
 mke2fs               1 no     e2fsprogs            -n only simulates
-mkfifo               1 no     coreutils
+mkfifo               1 partly coreutils            every option; still to come with 0.6: behind sudo -u and the like
 mkfs                 1 no     util-linux
 mkfs.bfs             1 no     util-linux-extra
 mkfs.cramfs          1 no     util-linux-extra
@@ -412,9 +412,9 @@ mkfs.ext4            1 no     e2fsprogs            -n only simulates
 mkfs.minix           1 no     util-linux-extra
 mkhomedir_helper     1 no     libpam-modules-bin
 mklost+found         1 no     e2fsprogs
-mknod                1 no     coreutils
+mknod                1 partly coreutils            every option; still to come with 0.6: behind sudo -u and the like
 mkswap               1 no     util-linux
-mktemp               1 no     coreutils
+mktemp               1 partly coreutils            every option; still to come with 0.6: behind sudo -u and the like
 modinfo              4 yes    kmod
 modprobe             3 no     kmod                 -n only simulates
 more                 4 yes    util-linux
@@ -691,7 +691,7 @@ tipc                 3 no     iproute2
 tload                4 yes    procps
 toe                  4 yes    ncurses-bin
 top                  4 yes    procps
-touch                1 no     coreutils
+touch                1 partly coreutils            every option; still to come with 0.6: behind sudo -u and the like
 tput                 4 yes    ncurses-bin
 tr                   4 yes    coreutils
 traceproto           4 yes    traceroute
@@ -704,7 +704,7 @@ traceroute6.db       4 yes    traceroute
 trap                 4 yes    built-in             changes only this shell
 troff                4 yes    groff-base
 true                 4 yes    coreutils
-truncate             1 no     coreutils
+truncate             1 partly coreutils            every option but -o; still to come with 0.6: behind sudo -u and the like
 tset                 1 no     ncurses-bin
 tsort                4 yes    coreutils
 tty                  4 yes    coreutils

@@ -84,3 +84,9 @@ One line for each choice, newest last.
 - The folder of the rules is kept as a full path. With a relative one, `cd` would lead to a folder "rules" of somebody else, and run what is in it.
 - After an update or removal, open shells say "open a new terminal" instead of a preview, because the engine they hold may not fit the new rules.
 - A rule that several commands share stays in the file of one of them, and the others load it: `cp` uses `mv`, and `killall` uses `pkill`.
+- The packages for amd64 and arm64 are built in Debian 13, not testing, so that they install in both. lintian is always the newest one.
+- The arm64 package is built and tested on GitHub's own arm64 computers, which are free for public projects, and not in an emulator.
+- The packages are built for every pull request too, so that a mistake shows before the tag and not after it.
+- The workflow for packages only attaches them to its run. Publishing them would need the right to change the project, and releases are made by a person.
+- A tag stops the build when the top of debian/changelog names another version or still says UNRELEASED, so that no package has the wrong number.
+- Each package is also installed in a plain image, because the one for its tests already has things the package might forget to ask for.

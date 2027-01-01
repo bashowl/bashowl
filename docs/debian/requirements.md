@@ -49,7 +49,7 @@ upload to unstable follows. After a no, the package stays where only people who 
 
 | What Debian asks | What is missing | Who |
 |---|---|---|
-| It works on every kind of computer Debian has | `make check-package` builds and tests it on amd64 and i386. Nobody has tried it on arm64 or a big-endian system yet | package |
+| It works on every kind of computer Debian has | GitHub builds and tests it on amd64, i386 and arm64. Nobody has tried it on a big-endian system yet | package |
 | A maintainer with a working address | the address in our commits is GitHub's "noreply", which takes no mail. Debian sends bug reports there, and shows it to everyone | you |
 | The changelog closes the intent to package | that needs its bug number | you send it, then package |
 | An account on [mentors.debian.net](https://mentors.debian.net/intro-maintainers/) and a GnuPG key to sign the upload | both | you |

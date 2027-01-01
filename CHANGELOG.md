@@ -106,6 +106,7 @@ On 32-bit systems:
 For Debian:
 
 - There is a Debian source package in `debian/`, with its own tests. It isn't in Debian yet. `make deb` now builds with it and needs `debhelper`.
+- GitHub builds the packages for amd64 and arm64 and tests each on a computer of that kind, for every pull request and every tag. Nothing is released yet.
 
 For people who add commands:
 

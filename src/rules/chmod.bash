@@ -189,6 +189,9 @@ _owl_stuck() { # something you could change, but not written to either: a read-o
   [[ ! -w $p && $t != l ]] && (( EUID == 0 || u == EUID && m & 0200 )) && why="$p cannot be changed: its disk is read-only, or the file is locked"
 }
 _owl_member() { [[ $groups ]] || groups=" $(command id -G) "; [[ $groups == *" $1 "* ]]; }   # are you in this group?
+_owl_dropped() { # dropped files, the first is drops, lose the setuid or setgid bit
+  (( ! dropped )) || warn+=("$drops$( (( dropped > 1 )) && echo " and $(( dropped - 1 )) more") will no longer run with the rights of its owner or group")
+}
 _owl_others() { # how many files belong to others
   (( theirs )) || return; last=fail
   if (( theirs == 1 )); then note+=("$their belongs to someone else, so $cmd will refuse it"); else note+=("$theirs of these belong to someone else, so $cmd will refuse them"); fi

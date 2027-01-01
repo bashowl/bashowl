@@ -1020,7 +1020,8 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
         'cp -rn docs docs/ .',
         'cp -n a.log b.log && cp a.log new.txt',
     ],
-    'chown': ['chown --from=1 --from=2 3 a.log'],
+    'chown': ['chown --from=1 --from=2 3 a.log', f'chown -hHR {USER} notes.txt link.txt'],
+    'chgrp': [f'chgrp -hHR {GROUP} ~+/notes.txt *.txt', f'chgrp -hR -L {GROUP} notes.txt link.txt'],
     'touch': ['touch -t 01010101 -t 01010102 a.log', 'touch -t 01010101.60 a.log'],
     'mkdir': ['mkdir -p new/../x', 'mkdir --context=x new'],
     'mktemp': ['TMPDIR=src mktemp'],
@@ -1079,6 +1080,15 @@ KNOWN_LOCKED = {  # These in a folder where notes.txt is read-only. link.txt lea
 KNOWN_SHUT = {  # And these in a folder where build is read-only
     'mv': ['mv build/tmp// docs', 'mv build/tmp// build/tmp .'],
     'sed': ['sed -i s/zzz/y/ build/a.log || cp a.log new.txt'],
+}
+KNOWN_SETUID = {  # a.log runs with the rights of its owner and group. Linux ends that on a write, even when nothing else changes
+    'truncate': [
+        "truncate -s '>1' a.log",
+        'truncate -cr a.log ./a.log link.txt',
+        "truncate -s '>1' --no-create .//a.log *.log",
+        'truncate -s 5 a.log',
+        "truncate -s '>1' b.log",
+    ],
 }
 KNOWN_CLOSED = {  # And these in a folder where nobody may look inside src: what is in it only seems not to exist
     'chmod': ['chmod 600 src/main.c', 'chmod 600 src/nofile a.log'],
@@ -1299,11 +1309,13 @@ def one(job):
             if good and z[0] == 'chg' and z[2] != 'the end of' and k in ('chmod', 'chown', 'chgrp', 'truncate'):
                 o, n = a[norm(z[1])], e[norm(z[1])]
                 if k == 'truncate':
-                    good = z[2].startswith('the length' if n[5] > o[5] else 'cuts' if n[5] else 'empties')
+                    good = z[2].startswith('permissions on' if n[5] == o[5] and o[2] != n[2] else 'the length' if n[5] > o[5] else 'cuts' if n[5] else 'empties')
                 elif k == 'chmod':
                     good = z[2] == 'permissions on' and o[2] != n[2]
                 else:
                     good = z[2] == {(0, 0): 'permissions on', (1, 0): 'the owner of', (0, 1): 'the group of', (1, 1): 'the owner and group of'}[o[3] != n[3], o[4] != n[4]]
+        if k in ('chown', 'chgrp', 'truncate') and any(x in e and a[x][2] & ~e[x][2] & 0o6000 for x in chg) != ('will no longer run' in out):
+            return k, 'wrong', a != b, c, 'the warning about the rights of its owner is missing, or there is no reason for it'
     elif k in ('redir', 'dd', 'tee'):
         good = dele == gone and made == fresh and diff <= chg and all(x in a for x in chg)
     else:
@@ -1318,7 +1330,7 @@ def one(job):
 
 
 with concurrent.futures.ThreadPoolExecutor(min(8, (os.cpu_count() or 2) * 2)) as pool:
-    jobs = [] if A.made_up else [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_LOCKED, 'right', 'notes.txt'), *known(KNOWN_DECLINED, 'declined'), *known(KNOWN_SHUT, 'declined', 'build'), *known(KNOWN_CLOSED, 'declined', 'src', 0), *known(KNOWN_OPENED, 'right', 'src', 0)]
+    jobs = [] if A.made_up else [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_LOCKED, 'right', 'notes.txt'), *known(KNOWN_DECLINED, 'declined'), *known(KNOWN_SHUT, 'declined', 'build'), *known(KNOWN_SETUID, 'right', 'a.log', 0o6755), *known(KNOWN_CLOSED, 'declined', 'src', 0), *known(KNOWN_OPENED, 'right', 'src', 0)]
     done = list(pool.map(one, jobs + [prepare(t) for t in range(A.count)]))
     shown = list(pool.map(one, examples() if A.removals and not A.made_up else []))
 per = collections.defaultdict(collections.Counter)

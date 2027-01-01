@@ -21,6 +21,7 @@ Wrong previews that are fixed:
 - `chmod 777` came with a warning, but `chmod a+w` and `chmod 666` let everybody change a file too. Now they all do.
 - `chmod 600 a.log; echo hi >> b.log` said "changes the end of 2 files". Each kind of change now has its own row.
 - `sudo rm /root/x` said that /root/x does not exist, when you only may not look inside /root. It now gets "no preview".
+- `touch .//new` said that it creates /new. The row now names the file without the slash.
 - `find . -delete -name '*.log'` deletes everything, because find reads its words in order. The preview named only the logs. Also
   fixed: `-delete` used twice, `-prune`, `-print`, a missing folder, and `find ./ -delete`.
 - `rm -d build/* build` deletes `build` too, once it is empty. The preview said rm would refuse.

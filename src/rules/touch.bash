@@ -12,6 +12,8 @@
 #   $ touch a.log new ./new
 #   creates 1 file: new
 #   changes the time of 1 file (10 B): a.log
+#   $ touch .//new
+#   creates 1 file: new
 #   $ touch "my file" -- -odd
 #   creates 2 files: my file  -odd
 #   $ touch -c new a.log

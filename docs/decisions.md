@@ -94,3 +94,7 @@ One line for each choice, newest last.
 - The kind stands in the rule and in the list, because both are read alone. `make check` fails when they differ, or when a rule and the list disagree on whether there is a preview.
 - A command that changes nothing (kind 4) always counts as "yes", because showing nothing is the right answer.
 - `sudo cd`, `env cd` and `nohup cd` count as an error, because cd is built into bash. Where a system has a program named cd, as Fedora does, it ends well but changes nothing.
+- An example must show exactly the rows under it. Only the order of names within a row may differ, because find lists a folder in the order of the disk, and that is not the same on every computer.
+- The examples also run for real, in `make check-debian` and `make check-others`: a wrong preview with the same mistake in its example would pass otherwise. Those that reach outside their folder or use sudo are only compared, because many tests share the container.
+- tests/truth.py counts the examples on a line of their own, so that the numbers in the README keep their meaning.
+- tests/rules.py goes on as "nobody" when root starts it, like tests/truth.py, so that examples with missing permissions show the same for everyone.

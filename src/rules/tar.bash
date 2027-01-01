@@ -4,7 +4,7 @@
 #     --auto-compress, --file=a.tar, --directory=old
 # declined: -k, -O, -m, -c, -t, -r, -u, -A, --strip-components=1, --overwrite, --keep-old-files, --to-stdout, --exclude=x, --list,
 #     --create, --one-top-level
-# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir old; tar cf a.tar a.log b.log; rm b.log
+# folder: echo 'GET / 200' > a.log; echo 'GET /x 404' > b.log; mkdir old; tar cf a.tar a.log b.log; rm b.log; echo 'GET / 500' > a.log
 # examples:
 #   $ tar -xf a.tar
 #   overwrites 1 file (10 B): a.log

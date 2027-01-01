@@ -3,13 +3,15 @@
 # options: -b, -c, -C, -d, -D, -m 644, -p, -S .bak, -t old, -T, -v, -Z, --backup, --backup=numbered, --compare, --context, --debug, --directory,
 #     --mode=644, --no-target-directory, --preserve-context, --preserve-timestamps, --suffix=.bak, --target-directory=old, --verbose, -o nosuchuser, -g nosuchgroup, --owner=nosuchuser, --group=nosuchgroup
 # declined: -s, --strip, -s --strip-program=x, -C -p
-# folder: echo 'echo hi' > run.sh; echo 'echo new' > new.sh; mkdir -p old/sub; echo x > old/run.sh; chmod 700 old; ln -s new.sh link; echo 1 > 'my file'; echo 7 > tool2; chmod 4755 tool2
+# folder: echo 'echo hi' > run.sh; echo 'echo new' > new.sh; mkdir -p old/sub; echo x > old/run.sh; chmod 700 old; ln -s new.sh link; echo 1 > 'my file'; echo 7 > tool2; chmod 4755 tool2; cp run.sh same; chmod 755 same
 # examples:
 #   $ install run.sh tool2
 #   tool2 will no longer run with the rights of its owner or group
 #   overwrites 1 file (2 B): tool2
 #   $ install run.sh tool
 #   creates 1 file: tool
+#   $ install -C run.sh same
+#   same is like run.sh already, so -C leaves it alone
 #   $ install run.sh new.sh
 #   overwrites 1 file (9 B): new.sh
 #   $ install -m 644 run.sh new.sh old
@@ -46,7 +48,7 @@
 _owl_install() {
   _owl_load mv && _owl_getopt 'b/backup:: c/ C/compare /debug d/directory D/ g:/group: m:/mode: o:/owner: p/preserve-timestamps /preserve-context s/strip
     /strip-program: S:/suffix: t:/target-directory: T/no-target-directory v/verbose Z/context::' "$@" || return
-  local lead= compare= copy_contents= folders= cut= f v mode=755 group= owner= x other= verb=install
+  local lead= compare= copy_contents= folders= cut= f v perm mode=755 group= owner= x other= verb=install
   for f in "${flags[@]}"; do
     v=${f#*=}
     case $f in
@@ -62,6 +64,7 @@ _owl_install() {
   else _owl_fails "$mode is not a mode, so install will refuse"; return; fi
   if [[ $owner && $owner != *[!0-9]* ]]; then x=$owner; elif [[ $owner ]]; then x=$(id -u -- "$owner" 2>/dev/null) || { _owl_fails "there is no user $owner"; return; }; fi
   [[ $owner && $x != "$EUID" ]] && other=$owner
+  perm=$mode                                                             # _owl_place has a mode of its own
   if [[ $group && $group != *[!0-9]* ]]; then x=$group; elif [[ $group ]]; then x=$(getent group "$group" 2>/dev/null) || { _owl_fails "there is no group $group"; return; }; x=${x#*:*:} x=${x%%:*}; fi
   [[ $group && " $(id -G) " != *" $x "* ]] && other=$group
   if [[ $folders ]]; then
@@ -112,13 +115,13 @@ _owl_install_folders() {
 }
 _owl_identical() { # source target : does install -C leave it alone?
   [[ -f $1 && -f $2 && ! -L $2 ]] || return
-  local a; a=$(stat -c '%s %a %u %g' -- "$2")
+  local p a; a=$(stat -c '%s %a %u %g' -- "$2")
   [[ ${a%% *} == "$(stat -L -c %s -- "$1")" ]] || return
-  [[ $mode ]] || { why="-C with -m ${flags[*]##*=} is not covered yet"; return 1; }
+  [[ $perm ]] || { why="-C with a mode in letters is not covered yet"; return 1; }
   [[ $owner$group ]] && { why="-C with -o or -g is not covered yet"; return 1; }
   [[ $root ]] && { why="-C with sudo is not covered yet"; return 1; }
-  printf -v mode %o $(( 8#$mode ))
-  [[ ${a#* } == "$mode $UID $(id -rg)" && ${#mode} -le 3 && $(stat -L -c %a -- "$1") == ???  ]] || return
+  printf -v p %o $(( 8#$perm ))
+  [[ ${a#* } == "$p $UID $(id -rg)" && ${#p} -le 3 && $(stat -L -c %a -- "$1") != ???? ]] || return
   [[ -r $1 && -r $2 ]] || return
   command -v cmp >/dev/null || { why="-C needs cmp, to see whether the files differ"; return 1; }
   cmp -s -- "$1" "$2"

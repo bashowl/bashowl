@@ -3,7 +3,7 @@
 Shows what a command will do while someone types it in bash. A wrong preview is worse than none.
 
 The goal is the right answer for every command, including those with `sudo`, so that people can leave it on in every shell, root's too.
-PLAN.md has the versions and their boxes, docs/coverage.md every command with its kind and status, CONTRIBUTING.md the five kinds
+PLAN.md has the versions and their boxes, src/commands.txt every command with its kind and status (docs/coverage.md shows it), CONTRIBUTING.md the five kinds
 and when a command is finished, and docs/decisions.md the choices already made.
 
 ## Commands
@@ -20,6 +20,7 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - Empty variables and `rm`, in containers: `python3 tests/empty.py` (needs pyte, and podman or docker)
 - What `rm` asks about read-only files, in containers: `python3 tests/asks.py` (the same needs)
 - The page's demo against the real tool: `node tests/demo.mjs`
+- After a change in src/commands.txt: `make lists` writes the tables in docs/coverage.md and the numbers in README.md
 - One preview as text: `make && bash --norc -c 'enable -f src/bashowl.so bashowl; bashowl on src/engine.bash; bashowl explain "mv a b"'`
 - What the rules say about their options: `python3 tests/rules.py rm mv` (part of `make check`). Each command is one file in src/rules/.
 - The one-file version: `make try` writes docs/try-bashowl.sh. Rebuild it after every change in src/.
@@ -30,7 +31,7 @@ and when a command is finished, and docs/decisions.md the choices already made.
 - Run every check above on the final code: `make check` three times, the others once. Put what they printed in the pull request, and
   tick the box there.
 - Every bug you find gets a test that fails without its fix.
-- When a command gets better or worse, change its line in docs/coverage.md. Write each choice in one line in docs/decisions.md.
+- When a command gets better or worse, change its line in src/commands.txt and run `make lists`. Write each choice in one line in docs/decisions.md.
 - README, CHANGELOG and the web page say only what is true now, including what doesn't work yet.
 - Push only your own branch. A person merges, tags and releases.
 

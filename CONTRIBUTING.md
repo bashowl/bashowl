@@ -9,7 +9,7 @@ make check
 
 `make check` makes up 1,000 random commands, asks for each preview, really runs the command in a scratch folder under
 `/tmp`, and compares. It takes about 15 seconds and never deletes anything. First it asks for a preview with
-every option the rules list, and checks that `bashowl help` and the manual page,
+every option the rules list, and checks that the lists are up to date and that `bashowl help` and the manual page,
 `src/bashowl.1`, name every setting and command. The list of commands with a preview gets into both by itself.
 
 ## The five kinds of commands
@@ -82,7 +82,11 @@ read only when somebody types that command. Here is how `tee` was added:
 4. **Run** `make check` until it passes several times. Then see it for yourself: `make try && bash docs/try-bashowl.sh` opens
    a practice shell with your version.
 
-5. **Change its line** in docs/coverage.md.
+5. **Change its line** in `src/commands.txt`, the one list of all commands: "no" becomes "partly", and the note says what is missing. Then run
+   `make lists`. It writes the tables in docs/coverage.md and the numbers in the README, and `make check` fails when you forget it.
+
+   When somebody else's change came first, git may report a conflict in those two pages. You don't have to sort that out by hand: get
+   `src/commands.txt` right, run `make lists`, and both pages are right too.
 
 Then open a pull request. GitHub runs every check on all six systems, in containers and also with commands that delete files. That takes
 about ten minutes. A check that fails turns the pull request red, and the summary of the run shows the numbers for each system.
@@ -107,7 +111,7 @@ systems, in about six minutes.
 
 ## When a command is finished
 
-A pull request may cover less than this. docs/coverage.md says "partly" until all of it is true:
+A pull request may cover less than this. `src/commands.txt` says "partly" until all of it is true:
 
 - You have read its manual page on Debian 12, 13 and testing. Every option is handled, harmless, or declined with a reason.
 - It has at least ten examples with the odd cases: missing files, folders, links, names with spaces, line breaks or a leading dash,

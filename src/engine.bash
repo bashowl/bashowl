@@ -133,7 +133,7 @@ _owl_allowed() {
 _owl_count() { count=$(( ${#del[@]} + ${#over[@]} + ${#make[@]} + ${#chg[@]} + ${#moved[@]} + ${#warn[@]} )); }
 
 _owl_command() { # separator words... : one command from the line
-  local sep=$1 cmd= neg= dead= before count n words=() redir=() m opened=() how=() w i rule asks= stdin= needs= unnamed=; shift
+  local sep=$1 cmd= neg= dead= before count n words=() redir=() m opened=() how=() w i rule asks= stdin= needs= unnamed= outside= alien=; shift
   (( $# )) || return
   _owl_count; before=$count; n=(${#del[@]} ${#over[@]} ${#make[@]} ${#chg[@]} ${#moved[@]} ${#warn[@]} ${#note[@]})
   [[ $prev == @('|'|'|&') ]] && stdin=/dev/null                           # where its input comes from, if not from the terminal
@@ -155,17 +155,23 @@ _owl_command() { # separator words... : one command from the line
   while (( $# )); do
     if [[ $1 == @(sudo|doas|env) ]]; then
       [[ $2 == -* ]] && { why="$1 $2 is not covered yet"; return; }
-      [[ $1 != env ]] && root=1 sudo=1; shift
-    elif [[ $1 == @(command|builtin|nohup|time|!) ]]; then [[ $1 == '!' ]] && neg=1; [[ $1 == nohup ]] && stdin=/dev/null; shift
+      [[ $1 != env ]] && root=1 sudo=1; outside=$1; shift
+    elif [[ $1 == builtin ]]; then
+      shift; [[ $1 == -- ]] && shift; (( $# )) || break
+      _owl_expand "$1" || return; [[ $'\n'$(compgen -b)$'\n' == *$'\n'"${reply[0]}"$'\n'* ]] || { alien=${reply[0]}; set --; break; }
+    elif [[ $1 == @(command|nohup|time|!) ]]; then [[ $1 == '!' ]] && neg=1; [[ $1 == nohup ]] && stdin=/dev/null outside=$1; shift
     elif [[ $1 =~ ^[A-Za-z_][A-Za-z0-9_]*\+?= ]]; then
       (( $# == 1 )) && [[ $sep != '|' ]] && frozen="an earlier part of this line sets a variable first"; shift
     else break; fi
   done
   if [[ $1 == @(for|while|until|if|then|else|elif|fi|do|done|case|esac|select|function|'{'|'}'|'[[') ]]; then why="loops and conditions are not covered yet"; return; fi
-  if (( $# )); then _owl_expand "$1" || return; cmd=${reply[0]##*/}; shift; fi
+  while (( $# )) && [[ ! $cmd ]]; do                                        # $x can be empty, or hold several words: x="rm -f"
+    _owl_expand "$1" || return; shift; (( ${#reply[@]} )) || continue
+    cmd=${reply[0]##*/}; [[ $cmd ]] || break; reply=("${reply[@]:1}"); set -- "${reply[@]@Q}" "$@"
+  done
   if [[ $frozen ]] && { _owl_knows "$cmd" || (( ${#redir[@]} )); }; then why=$frozen; return; fi
   [[ "${words[*]}" =~ \$\{[^}]*=|\$(\(\(|\[).*(=|\+\+|--) || $cmd == printf && "$*" == *-v* ]] && frozen="an earlier part of this line sets a variable first"
-  last=unknown args=()
+  last=unknown args=(); [[ $alien ]] && _owl_fails "$alien is not built into bash, so builtin will refuse"
   if [[ $cmd ]] && { [[ $mine == *" $cmd "* ]] || declare -F -- "$cmd" >/dev/null; }; then
     _owl_knows "$cmd" && { why="$cmd is a function of your own here"; return; }
     frozen="an earlier part of this line runs a function first"
@@ -174,7 +180,9 @@ _owl_command() { # separator words... : one command from the line
       cd)
         _owl_words "$@" || return; reply=("${flags[@]}" "${args[@]}")
         (( ${#reply[@]} )) || reply=("$HOME")                              # also for cd $x, when x is empty
-        if [[ $sep == @('|'|'&'|'|&') ]]; then :
+        if [[ $outside ]]; then
+          if type -P cd >/dev/null; then last=ok; else _owl_fails "cd is built into bash, so $outside cannot run it"; fi
+        elif [[ $sep == @('|'|'&'|'|&') ]]; then :
         elif builtin cd -- "${reply[0]}" &>/dev/null; then last=ok
         elif [[ -d ${reply[0]} ]]; then _owl_fails "you may not open ${reply[0]}"
         else _owl_fails "there is no folder ${reply[0]}"; fi ;;

@@ -1635,7 +1635,7 @@ KNOWN_REMOVALS = {
     'bunzip2': ['bunzip2 new.bz2 src/b.log.bz2 && cp a.log new.txt'],
     'xz': ['xz a.log notes.txt || cp b.log new.txt', 'xz -d src/b.log.xz', 'xz -dk new.xz a.log.lzma', 'xz -c a.log || cp b.log new.txt', 'xz -l new.xz && cp a.log new.txt', 'xz -F lzma -k notes.txt', 'xz src || cp a.log new.txt'],
     'unxz': ['unxz -k new.xz', 'unxz way.xz || cp a.log new.txt'],
-    'zstd': ['zstd -d -f odd.gz && cp a.log new.txt', 'zstd -dk new.gz && cp a.log new.txt', 'zstd -dk new.xz || cp a.log new.txt', 'zstd a.log', 'zstd --rm b.log', 'zstd -f --rm a.log', 'zstd -d new.zst src/b.log.zst', 'zstd -o new a.log', 'zstd nofile || cp a.log new.txt', 'zstd -q a.log || cp b.log new.txt'],
+    'zstd': ['zstd -d -f odd.gz && cp a.log new.txt', 'zstd -f --max a.log', 'zstd -dk new.gz && cp a.log new.txt', 'zstd -dk new.xz || cp a.log new.txt', 'zstd a.log', 'zstd --rm b.log', 'zstd -f --rm a.log', 'zstd -d new.zst src/b.log.zst', 'zstd -o new a.log', 'zstd nofile || cp a.log new.txt', 'zstd -q a.log || cp b.log new.txt'],
     'unzstd': ['unzstd full.zst || cp a.log new.txt', 'unzstd new.zst', 'unzstd cut.zst || cp a.log new.txt', 'unzstd link.zst || cp a.log new.txt'],
     'unzip': [
         'unzip -o t.zip',
@@ -1915,7 +1915,7 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
     'xz': ['xz -dcQ src || cp a.log new.txt', 'xz -l way.xz > new.xz || cp a.log new.txt', 'xz -dk new.xz new.lzma', 'cat a.log | xz -q - && cp a.log new.txt', 'cat no.xz | xz -d > new.out && cp a.log new.txt'],
     'gzip': ['gzip -rf link src', 'gzip -L -i a.log && cp a.log new.txt', 'gzip -r src/main.c src || cp a.log new.txt', 'gzip -d new.gz cut.gz', 'gzip --lzw a.log'],
     'unzip': ['unzip -o way > t.zip || cp a.log new.txt', 'unzip -l twin2.zip > twin.zip || cp a.log new.txt', 'unzip -P x -P y t.zip', 'unzip -T t.zip nofile', 'unzip -M all.zip -d new', 'unzip -Z1 more.zip nofile && cp a.log new.txt', 'unzip -v no.zip && cp a.log new.txt', 'unzip -l t.zip nofile && cp a.log new.txt', 'unzip pass.zip', 'unzip t.zip a.log -d new b.log', 'unzip t.zip -x a.log -d new -x b.log', 'unzip -f t.zip -d new', 'unzip -L t.zip', 'unzip "*.zip"'],
-    'zip': ["zip -jr all.zip 'empty/*' empty/. && cp a.log new.txt", 'zip -u t.zip a.log > a.log && cp b.log new.txt', 'zip -ur t.zip src > b.log || cp a.log new.txt', 'zip twin2.zip a.log > twin.zip || cp a.log new.txt', 'zip way b.log > t.zip || cp a.log new.txt', 'zip -y new link/ src/../link', 'zip -ed t.zip nofile', 'zip -sf -m t.zip a.log', 'zip -Td t.zip "*"', 'zip -T new shut.txt', 'zip -P x -T new a.log', 'zip -f -k t.zip', 'zip -O new -tt 2001-01-01 t.zip', 'zip -s 0 new.x a.log', 'zip -T lost.zip && cp a.log new.txt', 'zip -f -j t.zip', 'zip new -dir/x app.log', 'zip t.zip nofile -T || cp a.log new.txt', 'zip -FS t.zip a.log', 'zip -um t.zip a.log', 'zip -jm new a.log', 'zip -rm - src > new.out', 'zip -TT true -T new a.log', 'zip new -@', 'zip -s 1m new a.log', 'zip lost.zip a.log', 'zip -F t.zip --out new'],
+    'zip': ["zip -jr all.zip 'empty/*' empty/. && cp a.log new.txt", 'zip -rmy new.zip link/* src/../link', 'zip -u t.zip a.log > a.log && cp b.log new.txt', 'zip -ur t.zip src > b.log || cp a.log new.txt', 'zip twin2.zip a.log > twin.zip || cp a.log new.txt', 'zip way b.log > t.zip || cp a.log new.txt', 'zip -y new link/ src/../link', 'zip -ed t.zip nofile', 'zip -sf -m t.zip a.log', 'zip -Td t.zip "*"', 'zip -T new shut.txt', 'zip -P x -T new a.log', 'zip -f -k t.zip', 'zip -O new -tt 2001-01-01 t.zip', 'zip -s 0 new.x a.log', 'zip -T lost.zip && cp a.log new.txt', 'zip -f -j t.zip', 'zip new -dir/x app.log', 'zip t.zip nofile -T || cp a.log new.txt', 'zip -FS t.zip a.log', 'zip -um t.zip a.log', 'zip -jm new a.log', 'zip -rm - src > new.out', 'zip -TT true -T new a.log', 'zip new -@', 'zip -s 1m new a.log', 'zip lost.zip a.log', 'zip -F t.zip --out new'],
     'install': ['install -C -p a.log b.log', 'install -s a.log new', 'install -s nofile a.log -t docs', 'install -s --strip-program=x a.log new', 'install -d -m g=u src',
                 'install -d -m 600 .', 'install -d -m 600 src src/.', 'install -d -m 600 src link/inc', 'install -d -m 600 new src/../new/deep new/x', 'install -d -m u=r src/../nodir nodir/x',
                 'install -C a.log other/a.log docs', 'install -C notes.txt ./notes.txt build'],
@@ -2140,6 +2140,7 @@ KNOWN_SHUT_COPY = {  # Also with build read-only. cp --parents makes the copy of
 KNOWN_KEPT_DOCS = {'cp': ['cp -a --parents docs/img docs/notes.txt other && cp a.log new.txt']}  # here cp makes no folder on the way, so it leaves other/docs alone
 KNOWN_SHUT_DOCS = {'cp': ['cp -p --parents docs/img/logo.png docs/notes.txt other']}  # other/docs is there, and -p makes it read-only like docs
 KNOWN_BEHIND = {
+    'touch': ['sudo -u other touch -h link.txt && echo hi > after', 'sudo -u other touch -h -m link.txt || echo hi > after'],  # everybody may write to a link
     'install': ['sudo install -o nobody -d docs docs/new/x', 'sudo install -g 100 -m 755 -d src//', 'sudo install -d -o root src && cp a.log new.txt'],  # the owner of a folder that is there changes too
     'zip': ['doas zip -m a.log docs b.log'],
     'bzip2': ['sudo bzip2 -df lost.bz2 || cp a.log new.txt', "su -c 'bzip2 -df lost.bz2 new.bz2'"],  # lost leads nowhere, and even root's bzip2 doesn't replace that
@@ -2237,7 +2238,7 @@ KNOWN_CLOSED = {  # And these in a folder where nobody may look inside src: what
     'mkfifo': ['mkfifo src/new'],
     'mktemp': ['mktemp src/XXX'],
     'truncate': ['truncate -s 0 src/main.c', 'truncate -cs 0 src/nofile'],
-    'mv': ['mv src/main.c new'],
+    'mv': ['mv src/main.c new', 'sudo mv -i -t src docs/.', *['sudo mv -t src --no-copy docs'] * (tuple(map(int, VERSION.split('.')[:2])) >= (9, 5))],
     'cp': ['cp src/main.c new'],
     'tee': ['echo hi | tee src/main.c a.log', 'echo hi | sudo tee src/inc/new.txt', 'echo hi | sudo tee src/inc/a.h > /dev/null && cp a.log new.txt'],
     'dd': ['sudo dd if=a.log of=src/inc/new.txt'],
@@ -2255,6 +2256,8 @@ KNOWN_CLOSED = {  # And these in a folder where nobody may look inside src: what
 KNOWN_SETGID = {  # And these in a folder where docs has the setgid bit
     'tar': ['tar xf t.tar --no-overwrite-dir docs', 'tar xf dot.tar --no-overwrite-dir'],  # Debian's tar takes the bit off, Ubuntu's and Fedora's don't
 }
+KNOWN_SKIPPED = {'sed': ['sudo -u other sed -i.bak 1d docs b.log || cp a.log new.txt'] if OURS else []}  # Here only you may look inside docs, and sed goes on with the next name
+KNOWN_RIGHTS = {'chgrp': ['chgrp 1 nofile > b.log']}  # Here b.log runs with the rights of its owner, until somebody writes to it
 KNOWN_SEEN = {  # Here the other user may look inside src and not change it, and you may not even look
     'rm': ['sudo -u other rm -rf src', 'sudo -u other rm -r src ./src || echo hi > after', "sudo -u other bash -c 'rm -rf .//src a.log && echo hi > after'"] if OURS else [],
 }
@@ -2606,7 +2609,7 @@ def in_time(job):  # a command that never ends must not stop the whole run witho
 
 
 with concurrent.futures.ThreadPoolExecutor(min(8, (os.cpu_count() or 2) * 2)) as pool:
-    jobs = [] if A.made_up else [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_STRAY, 'declined' if VERSION == '9.1' else 'right'), *known(KNOWN_MIXED, 'declined' if VERSION in ('9.3', '9.4') else 'right'), *known(KNOWN_LOCKED, 'right', 'notes.txt'), *known(KNOWN_DECLINED, 'declined'), *known(KNOWN_SHUT, 'declined', 'build'), *known(KNOWN_SHUT_COPY, 'right', 'build'), *known(KNOWN_SHUT_DOCS, 'declined', 'docs'), *known(KNOWN_KEPT_DOCS, 'right', 'docs'), *known(KNOWN_SETUID, 'right', 'a.log', 0o6755), *known(KNOWN_CLOSED, 'declined', 'src', 0), *known(KNOWN_EMPTY, 'right', '-dir/in', 0o700), *known(KNOWN_THEIRS, 'declined', 'docs', 0o700), *known(KNOWN_SETGID, 'declined', 'docs', 0o2755), *known(KNOWN_SEEN, 'declined', 'src', 0o055, True), *known(KNOWN_READ, 'right', 'a.log', 0o044, True), *known(KNOWN_OPEN, 'declined', 'docs', 0o777), *known(KNOWN_OPENED, 'right', 'src', 0)]
+    jobs = [] if A.made_up else [*known(KNOWN, 'right'), *known(KNOWN_REMOVALS, 'right'), *known(KNOWN_STRAY, 'declined' if VERSION == '9.1' else 'right'), *known(KNOWN_MIXED, 'declined' if VERSION in ('9.3', '9.4') else 'right'), *known(KNOWN_LOCKED, 'right', 'notes.txt'), *known(KNOWN_DECLINED, 'declined'), *known(KNOWN_SHUT, 'declined', 'build'), *known(KNOWN_SHUT_COPY, 'right', 'build'), *known(KNOWN_SHUT_DOCS, 'declined', 'docs'), *known(KNOWN_KEPT_DOCS, 'right', 'docs'), *known(KNOWN_SETUID, 'right', 'a.log', 0o6755), *known(KNOWN_CLOSED, 'declined', 'src', 0), *known(KNOWN_EMPTY, 'right', '-dir/in', 0o700), *known(KNOWN_THEIRS, 'declined', 'docs', 0o700), *known(KNOWN_SETGID, 'declined', 'docs', 0o2755), *known(KNOWN_SKIPPED, 'right', 'docs', 0o700, True), *known(KNOWN_RIGHTS, 'right', 'b.log', 0o4755), *known(KNOWN_SEEN, 'declined', 'src', 0o055, True), *known(KNOWN_READ, 'right', 'a.log', 0o044, True), *known(KNOWN_OPEN, 'declined', 'docs', 0o777), *known(KNOWN_OPENED, 'right', 'src', 0)]
     if OURS and not A.made_up:
         jobs += [*known(KNOWN_BEHIND, 'right'), *known(KNOWN_BEHIND_DECLINED, 'declined'), *known(KNOWN_OTHERS, 'right', '.', 0o777), *known(KNOWN_OTHERS_DECLINED, 'declined', '.', 0o777), *known(KNOWN_UNSEEN, 'right', 'src', 0), *known(KNOWN_UNSEEN_DECLINED, 'declined', 'src', 0), *known(KNOWN_SHARED, 'right', 'b.log', 0o666), *known(KNOWN_SHARED_FOLDER, 'right', 'src', 0o777)]
     done = list(pool.map(in_time, jobs + [j for j in [prepare(t) for t in range(A.count)] if A.match in j[1]]))

@@ -96,7 +96,7 @@ _owl_touch() {
     if [[ $fresh ]]; then [[ ${made[${real[i]}]} ]] || make+=("$f"); made[${real[i]}]=1; continue; fi
     if (( me )) || { _owl_load chmod && _owl_weak; }; then
       [[ $opts == *h* && -L $f ]] && (( ! me )) && [[ $(stat -c %u -- "$f") == 65534 ]] && { why="this container may not know who owns $f"; return; }
-      if [[ $opts == *h* && -L $f ]]; then w=; (( ! me )) || [[ $(stat -c %u -- "$f") == "$me" ]] && w=1; elif _owl_owns "$f"; then w=1; else w=; [[ $both ]] && _owl_may w "$f" && w=1; fi
+      if [[ $opts == *h* && -L $f ]]; then w=; (( ! me )) || [[ $(stat -c %u -- "$f") == "$me" || $both ]] && w=1; elif _owl_owns "$f"; then w=1; else w=; [[ $both ]] && _owl_may w "$f" && w=1; fi
       [[ $w ]] || { _owl_fails "$f belongs to someone else, so touch will refuse it"; continue; }
     fi
     if [[ ! -L $f ]] && ! _owl_may w "$f" && [[ ! $why ]] && (( ! me || 8#$(stat -c %a -- "$f") & 0200 )); then why="$f cannot be changed: its disk is read-only, or the file is locked"; return; fi

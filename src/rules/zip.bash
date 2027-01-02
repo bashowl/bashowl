@@ -256,6 +256,11 @@ _owl_zip_gone() { # -m deletes the files it took, and then the folders that are 
   _owl_once "${files[@]}" || return; files=("${reply[@]}")
   for p in "${keys[@]}"; do away[$p]=1; done
   for p in "${files[@]}"; do [[ $p -ef $to ]] && { why="$to is also among the files it packs"; return 1; }; done
+  d=; for p in "${files[@]}"; do [[ -L $p && -d $p ]] && d=1; done
+  [[ $d ]] && for p in "${files[@]}" "${dirs[@]}"; do                       # does the way to something lead through a link that goes too?
+    while [[ $p == *?/* ]]; do p=${p%/*}; [[ -L $p && ! ${tried[$p]} ]] || continue; tried[$p]=1; x=.; [[ $p == */* ]] && x=${p%/*}/
+      [[ ${away[$(realpath -- "$x")/${p##*/}]} ]] && { why="$p is a link that zip deletes too, and it may be gone before what comes after it"; return 1; }; done
+  done; d= tried=()
   if (( ${#dirs[@]} )); then
     readarray -d '' -t dirs < <(printf '%s\0' "${dirs[@]}" | LC_ALL=C sort -rzu)
     for p in "${dirs[@]}"; do                                               # what is deepest comes first

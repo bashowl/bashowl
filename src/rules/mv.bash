@@ -159,7 +159,7 @@ _owl_place() { # mv|cp|install : reads the options in flags, and works out where
     bare=${s%"${s##*[!/]}"}; [[ $bare ]] || { why="copying or moving $s is not covered yet"; return; }      # without slashes at the end
     case $bare in
       . | .. | */. | */..)
-        if [[ $verb == mv ]]; then f=${dest%"${dest##*[!/]}"}${into:+/${bare##*/}}; [[ $inter && $bak && $s -ef $f && $bare != "$f" ]] && { why="$s and $f are the same folder, and it is unclear if mv asks"; return; }; [[ $inter && ( -e $f || -L $f ) && ! $keep && ! $s -ef $f ]] && { asks=1; (( ${#src[@]} > 1 )) && { why="$s may be gone by then"; return; }; }; if [[ $keep && ( $into || -e $dest || -L $dest ) ]]; then _owl_leaves "$dest"; else _owl_fails "mv cannot move $s"; fi; continue; fi
+        if [[ $verb == mv ]]; then f=${dest%"${dest##*[!/]}"}${into:+/${bare##*/}}; [[ $inter && $bak && $s -ef $f && $bare != "$f" ]] && { why="$s and $f are the same folder, and it is unclear if mv asks"; return; }; [[ $inter && ! -e $f ]] && (( me != EUID )) && _owl_hidden "$f" && return; [[ $inter && ( -e $f || -L $f ) && ! $keep && ! $s -ef $f ]] && { asks=1; (( ${#src[@]} > 1 )) && { why="$s may be gone by then"; return; }; }; if [[ $keep && ( $into || -e $dest || -L $dest ) ]]; then _owl_leaves "$dest"; else _owl_fails "mv cannot move $s"; fi; continue; fi
         [[ $rec ]] || { _owl_fails "$s is a folder, so $verb skips it$unasked"; continue; }
         [[ $parents || ${#src[@]} -gt 1 ]] && { why="$s together with other names or --parents is not covered yet"; return; } ;;
       *) base=${bare##*/} ;;
@@ -346,6 +346,7 @@ _owl_shift() { # source target : mv of one thing
   [[ $bak && $td && "$(realpath -m -- "$bare")/" == "$(realpath -m -- "$t")"/* ]] && { why="$s is inside $t, and some versions of mv move that aside and then stop"; return 1; }
   [[ $dir && $td && ! $bak$exch ]] && ! _owl_empty "$t" && { _owl_fails "$t already exists and is not empty, so mv will refuse"; return 1; }
   if [[ $nocopy || $exch ]]; then
+    (( me != EUID )) && { _owl_hidden "$t" || _owl_hidden "$bare"; } && return 1
     p=.; [[ $t == */* ]] && p=${t%/*}/
     [[ "$(stat -c '%d %m' -- "$bare")" == "$(stat -c '%d %m' -- "$p")" ]] || { _owl_fails "$t is on another disk, so mv will refuse"; return 1; }
   fi

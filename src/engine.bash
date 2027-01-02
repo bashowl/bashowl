@@ -686,7 +686,9 @@ _owl_redirect() { # operator word
   if [[ ! -e $w ]]; then make+=("$w")
   elif [[ $op == '>>' ]]; then chg+=("$w"); what='the end of'; _owl_mark
   elif [[ -o noclobber && $op != *'|' ]]; then _owl_dead "noclobber is on and $w exists"
-  else over+=("$w"); [[ " ${note[*]}" == *" > empties the file first"* ]] || note+=("> empties the file first"); fi
+  else
+    if [[ -f $w && ( -u $w || -g $w && -x $w ) ]] && _owl_load chmod && { (( base_me )) || _owl_weak; }; then local dropped=1 drops=$w; _owl_dropped; fi
+    over+=("$w"); [[ " ${note[*]}" == *" > empties the file first"* ]] || note+=("> empties the file first"); fi
 }
 _owl_dead() { # reason : bash cannot open the file, so the whole command never starts
   del=("${del[@]:0:n[0]}" "${del[@]:m[0]}") over=("${over[@]:0:n[1]}" "${over[@]:m[1]}") make=("${make[@]:0:n[2]}" "${make[@]:m[2]}") chg=("${chg[@]:0:n[3]}" "${chg[@]:m[3]}") ways=("${ways[@]:0:n[3]}" "${ways[@]:m[3]}")

@@ -73,7 +73,7 @@ _owl_zstd() {
       --ultra | --check | --no-check | --sparse | --no-sparse | --no-progress | --progress | --content-size | --no-content-size | --single-thread | --fast | --adapt | --priority=rt) ;;
       --train* | --trace* | --patch-* | --filelist* | --output-dir-mirror*) why="${w%%=*} is not covered yet"; return ;;
       --exclude-compressed) why="--exclude-compressed is not covered yet"; return ;;
-      --max) w=$(command zstd -H 2>/dev/null); [[ $w == *--max* ]] || { _owl_fails "$cmd stops with an error: it does not know --max"; return; } ;;
+      --max) command zstd --max -V &>/dev/null || { _owl_fails "$cmd stops with an error: it does not know --max"; return; } ;;
       --threads | --memlimit-decompress | --memlimit | --memory | --block-size | --split | --jobsize | --maxdict | --dictID | --stream-size | --target-compressed-block-size | \
         --size-hint | --auto-threads) _owl_zstd_next || return; pass+=("$w=$v") ;;
       --output-dir-flat | --output-dir-flat=*) if [[ $w == *=* ]]; then v=${w#*=}; else _owl_zstd_next || return; fi; into=$v; [[ $v ]] || { _owl_fails "$cmd needs the name of a folder after --output-dir-flat"; return; } ;;

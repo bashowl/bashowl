@@ -145,6 +145,7 @@ _owl_sed() {
     f=${files[at]} s=$f
     [[ $follow && ! -e $f ]] && { _owl_hidden "$f" && return; _owl_fails "$f does not exist, so sed stops there"; break; }
     [[ -e $f ]] || { _owl_missing "$f"; [[ $why ]] && return; continue; }
+    [[ -d $f ]] && ! _owl_may r "$f" && { [[ $why ]] && return; _owl_fails "$f is a folder, so sed skips it"; continue; }
     [[ -f $f ]] || { _owl_fails "$f is not a regular file, so sed stops there"; break; }
     _owl_read "$f"; case $? in 1) _owl_fails "you may not read $f, so sed skips it"; continue ;; 2) why="you may not read $f"; return ;; esac
     [[ $follow && -L $f ]] && { f=$(realpath -- "$f"); f=${f#"$PWD"/}; }

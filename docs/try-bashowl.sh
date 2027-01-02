@@ -1329,7 +1329,9 @@ _owl_redirect() { # operator word
   if [[ ! -e $w ]]; then make+=("$w")
   elif [[ $op == '>>' ]]; then chg+=("$w"); what='the end of'; _owl_mark
   elif [[ -o noclobber && $op != *'|' ]]; then _owl_dead "noclobber is on and $w exists"
-  else over+=("$w"); [[ " ${note[*]}" == *" > empties the file first"* ]] || note+=("> empties the file first"); fi
+  else
+    if [[ -f $w && ( -u $w || -g $w && -x $w ) ]] && _owl_load chmod && { (( base_me )) || _owl_weak; }; then local dropped=1 drops=$w; _owl_dropped; fi
+    over+=("$w"); [[ " ${note[*]}" == *" > empties the file first"* ]] || note+=("> empties the file first"); fi
 }
 _owl_dead() { # reason : bash cannot open the file, so the whole command never starts
   del=("${del[@]:0:n[0]}" "${del[@]:m[0]}") over=("${over[@]:0:n[1]}" "${over[@]:m[1]}") make=("${make[@]:0:n[2]}" "${make[@]:m[2]}") chg=("${chg[@]:0:n[3]}" "${chg[@]:m[3]}") ways=("${ways[@]:0:n[3]}" "${ways[@]:m[3]}")
@@ -4763,7 +4765,7 @@ _owl_place() { # mv|cp|install : reads the options in flags, and works out where
     bare=${s%"${s##*[!/]}"}; [[ $bare ]] || { why="copying or moving $s is not covered yet"; return; }      # without slashes at the end
     case $bare in
       . | .. | */. | */..)
-        if [[ $verb == mv ]]; then f=${dest%"${dest##*[!/]}"}${into:+/${bare##*/}}; [[ $inter && $bak && $s -ef $f && $bare != "$f" ]] && { why="$s and $f are the same folder, and it is unclear if mv asks"; return; }; [[ $inter && ( -e $f || -L $f ) && ! $keep && ! $s -ef $f ]] && { asks=1; (( ${#src[@]} > 1 )) && { why="$s may be gone by then"; return; }; }; if [[ $keep && ( $into || -e $dest || -L $dest ) ]]; then _owl_leaves "$dest"; else _owl_fails "mv cannot move $s"; fi; continue; fi
+        if [[ $verb == mv ]]; then f=${dest%"${dest##*[!/]}"}${into:+/${bare##*/}}; [[ $inter && $bak && $s -ef $f && $bare != "$f" ]] && { why="$s and $f are the same folder, and it is unclear if mv asks"; return; }; [[ $inter && ! -e $f ]] && (( me != EUID )) && _owl_hidden "$f" && return; [[ $inter && ( -e $f || -L $f ) && ! $keep && ! $s -ef $f ]] && { asks=1; (( ${#src[@]} > 1 )) && { why="$s may be gone by then"; return; }; }; if [[ $keep && ( $into || -e $dest || -L $dest ) ]]; then _owl_leaves "$dest"; else _owl_fails "mv cannot move $s"; fi; continue; fi
         [[ $rec ]] || { _owl_fails "$s is a folder, so $verb skips it$unasked"; continue; }
         [[ $parents || ${#src[@]} -gt 1 ]] && { why="$s together with other names or --parents is not covered yet"; return; } ;;
       *) base=${bare##*/} ;;
@@ -4950,6 +4952,7 @@ _owl_shift() { # source target : mv of one thing
   [[ $bak && $td && "$(realpath -m -- "$bare")/" == "$(realpath -m -- "$t")"/* ]] && { why="$s is inside $t, and some versions of mv move that aside and then stop"; return 1; }
   [[ $dir && $td && ! $bak$exch ]] && ! _owl_empty "$t" && { _owl_fails "$t already exists and is not empty, so mv will refuse"; return 1; }
   if [[ $nocopy || $exch ]]; then
+    (( me != EUID )) && { _owl_hidden "$t" || _owl_hidden "$bare"; } && return 1
     p=.; [[ $t == */* ]] && p=${t%/*}/
     [[ "$(stat -c '%d %m' -- "$bare")" == "$(stat -c '%d %m' -- "$p")" ]] || { _owl_fails "$t is on another disk, so mv will refuse"; return 1; }
   fi
@@ -5427,7 +5430,7 @@ _owl_rm_allowed() { # will rm ask about read-only files?
   for p in "${del[@]:n[0]}"; do
     [[ ${kind[$p]} == l ]] && continue
     [[ ${kind[$p]} == d ]] && ! { _owl_may r "$p" && { [[ -r $p ]] || _owl_may x "$p"; }; } && ! _owl_kernels "$p" && { why="you may not look inside ${p#./}"; return; }
-    [[ ${kind[$p]} == d && ! -r $p ]] && ! _owl_may wx "$p" && { why="you may not change what is in ${p#./}"; return; }     # they see what is in it, and bashowl doesn't
+    [[ ${kind[$p]} == d && ! -r $p ]] && ! _owl_may wx "$p" && ! _owl_kernels "$p" && { why="you may not change what is in ${p#./}"; return; }     # they see what is in it, and bashowl doesn't
     _owl_may w "$p" || ro+=("${p#./}")
   done
   [[ $asks ]] && (( ${#ro[@]} || more )) || return 0
@@ -5712,6 +5715,7 @@ _owl_sed() {
     f=${files[at]} s=$f
     [[ $follow && ! -e $f ]] && { _owl_hidden "$f" && return; _owl_fails "$f does not exist, so sed stops there"; break; }
     [[ -e $f ]] || { _owl_missing "$f"; [[ $why ]] && return; continue; }
+    [[ -d $f ]] && ! _owl_may r "$f" && { [[ $why ]] && return; _owl_fails "$f is a folder, so sed skips it"; continue; }
     [[ -f $f ]] || { _owl_fails "$f is not a regular file, so sed stops there"; break; }
     _owl_read "$f"; case $? in 1) _owl_fails "you may not read $f, so sed skips it"; continue ;; 2) why="you may not read $f"; return ;; esac
     [[ $follow && -L $f ]] && { f=$(realpath -- "$f"); f=${f#"$PWD"/}; }
@@ -7113,7 +7117,7 @@ _owl_touch() {
     if [[ $fresh ]]; then [[ ${made[${real[i]}]} ]] || make+=("$f"); made[${real[i]}]=1; continue; fi
     if (( me )) || { _owl_load chmod && _owl_weak; }; then
       [[ $opts == *h* && -L $f ]] && (( ! me )) && [[ $(stat -c %u -- "$f") == 65534 ]] && { why="this container may not know who owns $f"; return; }
-      if [[ $opts == *h* && -L $f ]]; then w=; (( ! me )) || [[ $(stat -c %u -- "$f") == "$me" ]] && w=1; elif _owl_owns "$f"; then w=1; else w=; [[ $both ]] && _owl_may w "$f" && w=1; fi
+      if [[ $opts == *h* && -L $f ]]; then w=; (( ! me )) || [[ $(stat -c %u -- "$f") == "$me" || $both ]] && w=1; elif _owl_owns "$f"; then w=1; else w=; [[ $both ]] && _owl_may w "$f" && w=1; fi
       [[ $w ]] || { _owl_fails "$f belongs to someone else, so touch will refuse it"; continue; }
     fi
     if [[ ! -L $f ]] && ! _owl_may w "$f" && [[ ! $why ]] && (( ! me || 8#$(stat -c %a -- "$f") & 0200 )); then why="$f cannot be changed: its disk is read-only, or the file is locked"; return; fi
@@ -8023,6 +8027,11 @@ _owl_zip_gone() { # -m deletes the files it took, and then the folders that are 
   _owl_once "${files[@]}" || return; files=("${reply[@]}")
   for p in "${keys[@]}"; do away[$p]=1; done
   for p in "${files[@]}"; do [[ $p -ef $to ]] && { why="$to is also among the files it packs"; return 1; }; done
+  d=; for p in "${files[@]}"; do [[ -L $p && -d $p ]] && d=1; done
+  [[ $d ]] && for p in "${files[@]}" "${dirs[@]}"; do                       # does the way to something lead through a link that goes too?
+    while [[ $p == *?/* ]]; do p=${p%/*}; [[ -L $p && ! ${tried[$p]} ]] || continue; tried[$p]=1; x=.; [[ $p == */* ]] && x=${p%/*}/
+      [[ ${away[$(realpath -- "$x")/${p##*/}]} ]] && { why="$p is a link that zip deletes too, and it may be gone before what comes after it"; return 1; }; done
+  done; d= tried=()
   if (( ${#dirs[@]} )); then
     readarray -d '' -t dirs < <(printf '%s\0' "${dirs[@]}" | LC_ALL=C sort -rzu)
     for p in "${dirs[@]}"; do                                               # what is deepest comes first
@@ -8119,7 +8128,7 @@ _owl_zstd() {
       --ultra | --check | --no-check | --sparse | --no-sparse | --no-progress | --progress | --content-size | --no-content-size | --single-thread | --fast | --adapt | --priority=rt) ;;
       --train* | --trace* | --patch-* | --filelist* | --output-dir-mirror*) why="${w%%=*} is not covered yet"; return ;;
       --exclude-compressed) why="--exclude-compressed is not covered yet"; return ;;
-      --max) w=$(command zstd -H 2>/dev/null); [[ $w == *--max* ]] || { _owl_fails "$cmd stops with an error: it does not know --max"; return; } ;;
+      --max) command zstd --max -V &>/dev/null || { _owl_fails "$cmd stops with an error: it does not know --max"; return; } ;;
       --threads | --memlimit-decompress | --memlimit | --memory | --block-size | --split | --jobsize | --maxdict | --dictID | --stream-size | --target-compressed-block-size | \
         --size-hint | --auto-threads) _owl_zstd_next || return; pass+=("$w=$v") ;;
       --output-dir-flat | --output-dir-flat=*) if [[ $w == *=* ]]; then v=${w#*=}; else _owl_zstd_next || return; fi; into=$v; [[ $v ]] || { _owl_fails "$cmd needs the name of a folder after --output-dir-flat"; return; } ;;

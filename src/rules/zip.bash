@@ -235,13 +235,29 @@ _owl_zip_list() { # which files it would take, or take out, into nm. The real zi
   fi
 }
 _owl_zip_read() { # may it read all of them?
-  local p i r shut=; (( ${#names[@]} > 1 )) && for p in "${names[@]}"; do [[ $p == */ && -L ${p%/} ]] && { why="$p is a link to a folder, and zip may take it for two things with one name"; return 1; }; done
+  local p r shut= closed= seen= kept=0; local -A open=(); (( ${#names[@]} > 1 )) && for p in "${names[@]}"; do [[ $p == */ && -L ${p%/} ]] && { why="$p is a link to a folder, and zip may take it for two things with one name"; return 1; }; done
   [[ $del_ || ! $deep && ${#names[@]} -eq 0 ]] && return
-  for p in "${nm[@]:0:BASHOWL_LIMIT}"; do [[ -e $p || -L $p ]] || p=/$p; [[ -e $p && ! -L $p ]] || continue; _owl_read "$p" && continue; i=$?; shut=$p r=$i; (( i == 2 )) || break; done    # 2: they may and you may not
-  [[ $shut ]] || return 0
-  [[ $gone ]] && { why="you may not read $shut, and zip then leaves some files where they are"; return 1; }
-  [[ $test_ ]] && { why="you may not read $shut, and with -T zip may then change nothing"; return 1; }
-  (( r == 2 )) || _owl_fails "you may not read $shut, so zip leaves that out"; return 0
+  for p in "${nm[@]:0:BASHOWL_LIMIT}"; do
+    [[ -e $p || -L $p ]] || p=/$p; [[ -e $p || -L $p ]] || { (( kept++ )); continue; }
+    if [[ $as ]] && _owl_zip_closed "$p"; then continue; fi; (( kept++ ))
+    [[ ! -L $p ]] || continue
+    _owl_read "$p" && continue; r=$?
+    if (( r == 2 )); then seen=$p; [[ $as && -d $p ]] && last=maybe                            # they may and you may not
+    elif [[ -d $p ]]; then closed=${closed:-${p%/}}; else shut=$p; break; fi
+  done
+  [[ $shut$closed$seen ]] || return 0; p=${shut:-${closed:-$seen}}
+  [[ $gone ]] && { why="you may not read $p, and zip then leaves some files where they are"; return 1; }
+  [[ $test_ ]] && { why="you may not read $p, and with -T zip may then change nothing"; return 1; }
+  (( kept )) || { why="you may not look inside $closed, and zip may then find nothing to do"; return 1; }
+  [[ $closed ]] && note+=("you may not look inside $closed, so zip leaves out what is in it")      # and it ends well all the same
+  [[ $shut ]] && _owl_fails "you may not read $shut, so zip leaves that out"; return 0
+}
+_owl_zip_closed() { # file : can the other user not get to it? For a file you name, they only need to get into its folders, not to see what is in them
+  local d=${1%/} need=rx w; for w in "${names[@]}"; do [[ $w == "$1" ]] && need=x; done
+  while [[ $d == *?/* ]]; do
+    d=${d%/*}; [[ ${open[$need$d]} ]] || { open[$need$d]=1; _owl_may $need "$d" || open[$need$d]=2; }
+    [[ ${open[$need$d]} == 1 ]] || { closed=$d; return 0; }
+  done; return 1
 }
 _owl_zip_gone() { # -m deletes the files it took, and then the folders that are empty. With -D it takes no folders, and leaves them
   local p q d= files=() dirs=() l=() abs=() x; local -A away=() tried=()

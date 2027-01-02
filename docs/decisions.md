@@ -203,6 +203,7 @@ One line for each choice, newest last.
 - When `tar` packs with gzip or the like and stops halfway, as with `-C nofolder`, it may have made the archive by then or not. So there is no preview.
 - `tar -U` with a `./` in the archive gets no preview where the folder you are in would get other permissions: Debian's tar sets them, Ubuntu's and Fedora's don't.
 - Behind sudo, a folder that seems not to be there may only be out of your sight. So no rule says "there is no folder X" before it has asked `_owl_hidden`, and the preview says that you may not look there.
+- zip ends well when it leaves out a folder that it may not look into, and with an error when it leaves out a file. When nothing else would be left to pack, there is no preview.
 - When somebody else runs `rm` or `find -delete`, a folder they may open and you may not, or the other way round, decides whether it ends well. There, the preview says so instead of guessing.
 - `&` in the code behind `run0` gets no preview: run0 ends whatever still runs once the shell is done, and nobody knows how far that got.
 - `rm -r` of a folder that you can only list, not enter, gets no preview when whoever runs it may not change what is in it. An empty one can go.

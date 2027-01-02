@@ -1313,6 +1313,9 @@ _owl_redirect() { # operator word
     [[ $p -ef $w ]] && { why="$w is also among the files $cmd works on"; return; }
   done
   _owl_once "$w" "${opened[@]}" "${args[@]}" || return; k=${keys[0]}
+  for p in "${args[@]}"; do                                                # a link to a folder, where the command goes through it
+    [[ -L ${p%"${p##*[!/]}"} && -d $p && ( $p == */ || $cmd != @(rm|mv|ln|unlink|rmdir) ) && $k/ == "$(realpath -- "$p")"/* ]] && { why="$w is also among the files $cmd works on"; return; }
+  done
   for (( d = 1; d < ${#keys[@]}; d++ )); do
     p=${keys[d]}
     if (( d > ${#opened[@]} )); then                                       # bash opens it before the command looks at its files
@@ -2376,7 +2379,9 @@ _owl_meets() { # file : a > or >> has opened it before this code starts. Does th
   [[ $acts ]] || (( m[0] + m[1] + m[2] + m[3] + m[4] > n[0] + n[1] + n[2] + n[3] + n[4] )) || return   # rm x changes nothing when x is not there, but > x makes it
   if [[ $ran != *["*?[~\$\`"]* && $ran != *"${1##*/}"* && ! $ran =~ (^|[^[:alnum:]_])(cd|find|git)([^[:alnum:]_]|$) ]]; then
     read -r -d '' -a words <<<"${ran//[\'\";&|()<>]/ }"
-    _owl_once "$1" "${del[@]:n[0]}" "${over[@]:n[1]}" "${make[@]:n[2]}" "${chg[@]:n[3]}" "${moved[@]:n[4]}" "${words[@]}" || return 0
+    words+=("${del[@]:n[0]}" "${over[@]:n[1]}" "${make[@]:n[2]}" "${chg[@]:n[3]}" "${moved[@]:n[4]}")
+    for p in "${words[@]}"; do [[ -L ${p%"${p##*[!/]}"} ]] && words+=("$(realpath -m -- "$p")"); done     # rm -r link/ empties the folder behind it
+    _owl_once "$1" "${words[@]}" || return 0
     for p in "${keys[@]:1}"; do [[ ${keys[0]}/ == "$p"/* ]] && break; p=; done; [[ $p ]] || return
   fi
   why="the code may work on $1 too, and the shell opens that first"
@@ -2816,12 +2821,13 @@ _owl_chmod_one() {
     been[$ino]=1; [[ $link ]] || (( new & 06000 )) || { like[$sig]=-; (( new != m )) && like[$sig]=$what; }
   fi
   [[ $t == d ]] || return
-  w=; if (( ! me )) && ! { (( me == EUID )) && _owl_weak; }; then [[ $rec && ! ( -r $p && -x $p ) ]] && more=1; return; fi
+  w=; if (( ! me )) && ! { (( me == EUID )) && _owl_shuts "$u" "$g"; }; then [[ $rec && ! ( -r $p && -x $p ) ]] && more=1; return; fi
   if [[ $u == "$me" ]]; then
     (( new & 0100 )) || { if [[ $top ]]; then w=${real[k]}; else w=$(realpath -- "$p"); fi; shut[${w:-/}]=$p; w=1; }
     (( new & 0400 )) || w=2
     [[ $rec ]] || return
     if [[ $w ]]; then
+      (( me )) || { _owl_known gid "$g"; (( $? != 2 )) || { why="this container may not know the group of $p"; return; }; }
       skip=$p; [[ $w == 1 ]] && _owl_empty "$p" || _owl_fails "$( (( new != old )) && echo "this closes $p to you too, so" || echo "$p is closed to you, so") chmod cannot go inside"
     elif [[ ! -r $p || ! -x $p ]]; then more=1; fi                          # it opens by then, but for now nobody can look inside
   elif [[ $rec ]] && ! _owl_may rx "$p"; then skip=$p; _owl_fails "you may not look inside $p"
@@ -2852,6 +2858,10 @@ _owl_weak() { # has root fewer rights here than elsewhere? confined becomes no, 
   local k; (( me == 0 || me == 65534 )) || return 1
   if [[ ! $confined ]]; then confined=no; for k in 0 1 3; do _owl_can $k; case $? in 1) confined=ids ;; 2) confined=less; break ;; esac; done; fi
   [[ $confined != no ]]
+}
+_owl_shuts() { # owner group : can permissions keep root at the keyboard out of such a folder? Not where the container knows both
+  _owl_weak || return; _owl_can 1; case $? in 0) return 1 ;; 2) return 0 ;; esac
+  ! { _owl_known uid "$1" && _owl_known gid "$2"; }
 }
 _owl_known() { # uid or gid, number : does this container know it? 0 yes, 1 no, 2 it shows up as nobody, which can mean both
   local a b c
@@ -7670,7 +7680,7 @@ _owl_xz() {
   [[ $w == --@(long-help|filters-help|info-memory|help|version) ]] && { args=(); return; }
   if [[ ! $only && $single == *c* ]]; then only=c; elif [[ ! $only && $single == *s* ]]; then why="not every xz does the same with --single-stream here"; return; fi
   (( ${#args[@]} )) || args=(-)
-  if [[ $only ]]; then _owl_pack_reads "$cmd" "${pass[@]}"; return; fi
+  if [[ $only ]]; then _owl_pack_reads "$cmd" "${pass[@]}"; [[ $quiet && $last == fail ]] && last=maybe; return; fi      # with -Q, a warning is no error
   _owl_pack_start || return
   [[ $form == auto && ! $un ]] && form=xz
   case $form in xz) ends='.xz .txz' ;; lzma) ends='.lzma .tlz' ;; esac; [[ $un ]] && ends='.xz .txz .lzma .tlz .lz'
@@ -7937,6 +7947,9 @@ _owl_zip_list() { # which files it would take, or take out, into nm. The real zi
       '  '*) [[ $head ]] && nm+=("${l:2}") ;;
     esac
   done < <(timeout -s KILL .25 zip -sf "${pass[@]}" "${x[@]}" 2>&1 </dev/null; printf '\n=%s\n' "$?")
+  [[ ! $del_ && "${names[*]}" == *[*?[]* ]] && for e in "${nm[@]}"; do      # a pattern for what is in the archive: a link there can be a folder here, and zip then warns
+    [[ $e != */ && -L $e && -d $e ]] && { last=maybe; break; }
+  done
   if [[ $code == 137 || $code == 124 ]]; then
     [[ $gone || $action || -e $f || " ${pass[*]}" == *" --"@(include|exclude|from-date|before-date)=* ]] && { why="there are too many files to look through"; return 1; }
     for e in "${names[@]}"; do [[ -e $e ]] && { total=1 nm=() last=maybe; return; }; done; why="there are too many files to look through"; return 1

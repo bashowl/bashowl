@@ -1287,6 +1287,7 @@ KNOWN = {
         'sed 1d nofile || cp a.log new.txt',
     ],
     'chmod': [
+        'chmod -v 644 src/inc/a.h ./src -R || echo hi > after',  # your own folder is closed to you by then, but not to root
         'chmod 644 other/src/inc other',  # afterwards, nobody gets through other to see where its link src leads
         'chmod 600 src src/main.c',
         'chmod 600 src/main.c src',
@@ -1909,10 +1910,10 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
     'gunzip': ['gunzip -fk way.gz > new.gz || cp a.log new.txt', 'gunzip -t second.gz > two.gz && cp a.log new.txt', 'gunzip -fk second > two.gz', 'gunzip -k new > ./new.gz', 'gunzip -k link/..gz', 'gunzip box.gz', 'gunzip -r box2 && cp a.log new.txt', 'gunzip new.gz new', 'gunzip -q tail.gz', 'gunzip -r new.gz . && cp a.log new.txt', 'gunzip -rt a.log && cp a.log new.txt', 'gunzip -t nofile - && cp a.log new.txt'],
     'bunzip2': ['bunzip2 new.bz2 no.bz2'],
     'bzip2': ['bzip2 -t way.bz2 > new.bz2 || cp a.log new.txt', 'bzip2 -V a.log', 'bzip2 -Vx && cp a.log new.txt', 'bzip2 -Vx a.log && cp a.log new.txt', 'bzip2 --license && cp a.log new.txt'],
-    'xz': ['xz -l way.xz > new.xz || cp a.log new.txt', 'xz -dk new.xz new.lzma', 'cat a.log | xz -q - && cp a.log new.txt', 'cat no.xz | xz -d > new.out && cp a.log new.txt'],
+    'xz': ['xz -dcQ src || cp a.log new.txt', 'xz -l way.xz > new.xz || cp a.log new.txt', 'xz -dk new.xz new.lzma', 'cat a.log | xz -q - && cp a.log new.txt', 'cat no.xz | xz -d > new.out && cp a.log new.txt'],
     'gzip': ['gzip -rf link src', 'gzip -L -i a.log && cp a.log new.txt', 'gzip -r src/main.c src || cp a.log new.txt', 'gzip -d new.gz cut.gz', 'gzip --lzw a.log'],
     'unzip': ['unzip -o way > t.zip || cp a.log new.txt', 'unzip -l twin2.zip > twin.zip || cp a.log new.txt', 'unzip -P x -P y t.zip', 'unzip -T t.zip nofile', 'unzip -M all.zip -d new', 'unzip -Z1 more.zip nofile && cp a.log new.txt', 'unzip -v no.zip && cp a.log new.txt', 'unzip -l t.zip nofile && cp a.log new.txt', 'unzip pass.zip', 'unzip t.zip a.log -d new b.log', 'unzip t.zip -x a.log -d new -x b.log', 'unzip -f t.zip -d new', 'unzip -L t.zip', 'unzip "*.zip"'],
-    'zip': ['zip -u t.zip a.log > a.log && cp b.log new.txt', 'zip -ur t.zip src > b.log || cp a.log new.txt', 'zip twin2.zip a.log > twin.zip || cp a.log new.txt', 'zip way b.log > t.zip || cp a.log new.txt', 'zip -y new link/ src/../link', 'zip -ed t.zip nofile', 'zip -sf -m t.zip a.log', 'zip -Td t.zip "*"', 'zip -T new shut.txt', 'zip -P x -T new a.log', 'zip -f -k t.zip', 'zip -O new -tt 2001-01-01 t.zip', 'zip -s 0 new.x a.log', 'zip -T lost.zip && cp a.log new.txt', 'zip -f -j t.zip', 'zip new -dir/x app.log', 'zip t.zip nofile -T || cp a.log new.txt', 'zip -FS t.zip a.log', 'zip -um t.zip a.log', 'zip -jm new a.log', 'zip -rm - src > new.out', 'zip -TT true -T new a.log', 'zip new -@', 'zip -s 1m new a.log', 'zip lost.zip a.log', 'zip -F t.zip --out new'],
+    'zip': ["zip -jr all.zip 'empty/*' empty/. && cp a.log new.txt", 'zip -u t.zip a.log > a.log && cp b.log new.txt', 'zip -ur t.zip src > b.log || cp a.log new.txt', 'zip twin2.zip a.log > twin.zip || cp a.log new.txt', 'zip way b.log > t.zip || cp a.log new.txt', 'zip -y new link/ src/../link', 'zip -ed t.zip nofile', 'zip -sf -m t.zip a.log', 'zip -Td t.zip "*"', 'zip -T new shut.txt', 'zip -P x -T new a.log', 'zip -f -k t.zip', 'zip -O new -tt 2001-01-01 t.zip', 'zip -s 0 new.x a.log', 'zip -T lost.zip && cp a.log new.txt', 'zip -f -j t.zip', 'zip new -dir/x app.log', 'zip t.zip nofile -T || cp a.log new.txt', 'zip -FS t.zip a.log', 'zip -um t.zip a.log', 'zip -jm new a.log', 'zip -rm - src > new.out', 'zip -TT true -T new a.log', 'zip new -@', 'zip -s 1m new a.log', 'zip lost.zip a.log', 'zip -F t.zip --out new'],
     'install': ['install -C -p a.log b.log', 'install -s a.log new', 'install -s nofile a.log -t docs', 'install -s --strip-program=x a.log new', 'install -d -m g=u src',
                 'install -d -m 600 .', 'install -d -m 600 src src/.', 'install -d -m 600 src link/inc', 'install -d -m 600 new src/../new/deep new/x', 'install -d -m u=r src/../nodir nodir/x',
                 'install -C a.log other/a.log docs', 'install -C notes.txt ./notes.txt build'],
@@ -1988,6 +1989,7 @@ KNOWN_DECLINED = {  # And these get no preview, because the answer isn't clear
     'mktemp': ['TMPDIR=src mktemp'],
     'truncate': ['truncate -o -s 1 a.log', 'truncate -s 99T a.log', 'truncate -s 0 closed', 'truncate -s 1 -s 2 a.log'],
     'rm': [
+        'rm -r link/ > src/new.txt',
         'rm -rf link link/. || cp a.log new.txt',
         'rm -f link link// && cp a.log new.txt',
         'rm -df link link/inc && cp a.log new.txt',
@@ -2156,6 +2158,7 @@ KNOWN_BEHIND = {
 KNOWN_BEHIND_DECLINED = {
     'rm': [
         "bash -c 'rm a.log' > a.log",
+        "sh -c 'rm -r link/' > src/new.txt",  # rm empties src, with the file that > has just made
         "bash -c 'rm nofile' > nofile",  # the > makes it first, and then there is something to delete
         "su -c '! rm nofile && cp b.log new.txt' > nofile",
         "sudo bash -c 'rm -r src' > src/new.txt",

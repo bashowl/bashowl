@@ -187,7 +187,12 @@ One line for each choice, newest last.
 - `bash -c '...'` is looked into in a copy of the copy, because that shell has neither your variables nor your options, and may change its folder.
 - A variable in `sudo bash -c '...'` that you have set gets "no preview": whether `sudo` passes it on depends on its settings. One that isn't set is empty there as well.
 - `sh -c '...'` is looked into only when nothing in it means something else in bash, because sh is dash on Debian.
+- `bash -c '...' > file` is declined when the code may work on that file as well, because the shell opens it before the code starts.
+- `tar -u` and `tar -r` behind `sudo` are declined when you may not read what they would add.
 - `git`, `pkill` and `killall` behind `sudo -u NAME` are declined: git reads that user's settings, and the other two see other programs.
 - `run0` is tested in containers with systemd of their own, because it asks systemd to start the command. Debian 12 and Ubuntu don't have it.
 - In root's shell, the random tests leave out what root could change outside the scratch folder, such as `chmod 600 /etc/passwd`. For others these are refused, and that is tested.
 - A test puts a stand-in for `sudo` and each of its relatives first in `PATH`. Each writes down its calls, and one call fails the test.
+- In a container that an ordinary user started, a file of somebody the container doesn't know shows up as `nobody`. Root at the keyboard finds out whose it is by opening it to read with `O_NOATIME`, which Linux allows to exactly those who may change its permissions.
+- Behind `sudo` nobody can ask that for root. So where a file or a folder on the way to it may belong to somebody the container doesn't know, there is no preview.
+- Where root lacks one of its usual rights, as in a container started with `--cap-drop`, commands that touch files of others, and `chown`, get no preview.

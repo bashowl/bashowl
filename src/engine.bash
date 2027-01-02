@@ -711,6 +711,7 @@ _owl_walk_line() { # words... : every command of a line
   local tok=("$@") n=$# i w seg=() prev= i0
   for (( i = 0; i <= n; i++ )); do
     w=${tok[i]-;}; [[ $w == '#'* ]] && { i=$n; w=';'; }            # a comment ends the line
+    [[ $w == '&' && $unit ]] && (( depth )) && { why="run0 stops what is still running behind the & when the rest is done"; return; }
     case $w in
       ';' | '&&' | '||' | '|' | '|&' | '&' | ';;' | $'\n')
         if [[ $prev == '&&' && $last == fail ]]; then (( ${#seg[@]} )) && note+=("so the part after && will not run")
@@ -718,7 +719,7 @@ _owl_walk_line() { # words... : every command of a line
         elif [[ $prev == @('&&'|'||') && $last == maybe ]]; then why="the part before $prev may end with an error"
         else
           (( i >= n )) && at_end=1
-          _owl_count; i0=$count; _owl_command "$w" "${seg[@]}"; _owl_count
+          (( depth )) || unit=; _owl_count; i0=$count; _owl_command "$w" "${seg[@]}"; _owl_count
           [[ $prev == '||' && $last_before == unknown && $count -gt $i0 ]] && note+=("only if the part before || fails")
         fi
         [[ $prev$w == '|&' ]] && (( ! ${#seg[@]} )) && w='|'                 # |& arrives in two pieces
@@ -737,7 +738,7 @@ _owl_main() {
     declare -F "$w" >/dev/null && { mine+=" $w "; unset -f "$w"; }    # look things up with the real tools
   done
   local why= what= flat= walk= stay_on= more=0 lines=0 sample= steps=0 frozen= human= last=ok last_before=ok count who= at_end= went= acts=
-  local base_me=$EUID base_as= base_root= base_scrub= base_masked= base_login= base_lost= inner= began=$PWD strayed= depth=0 behind=
+  local base_me=$EUID base_as= base_root= base_scrub= base_masked= base_login= base_lost= inner= began=$PWD strayed= depth=0 unit= behind=
   _owl_walk_line "${OWL_TOK[@]}"
   (( steps > 1 )) && [[ ! $why && ! $went ]] && _owl_merge                # after a cd, the same name can be another file
   _owl_count; (( more && count + ${#note[@]} == 0 )) && [[ ! $why ]] && why="some of these files could not be read"

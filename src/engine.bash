@@ -110,7 +110,7 @@ _owl_enough() { # looks at no more names than we count
   (( ${#args[@]} > BASHOWL_LIMIT )) && { args=("${args[@]:0:BASHOWL_LIMIT}"); more=1 last=maybe; }
 }
 # Reads options the way getopt_long does, for commands that take values. Each word of the first argument is LETTERS/LONG:
-# "f/force S:/suffix: u/update:: i/ /debug". One : means that a value must follow, two that it can, after =.
+# "f/force S:/suffix: u/update:: i/ /debug i::/in-place::". One : means that a value must follow, two that it can, after = or right behind the letter.
 # flags gets the long name, as in --suffix=.bak, or the letter where there is no long one. args gets everything else.
 _owl_getopt() {
   local spec=$1 o w l v r=() i hit only= exact; shift; args=() flags=()
@@ -140,7 +140,8 @@ _owl_getopt() {
         v=${w:0:1} w=${w:1} l=; for o in $spec; do [[ ${o%%/*} == *"$v"* && $v != [:/] ]] && { l=$o; break; }; done
         [[ $l ]] || { _owl_fails "$cmd stops with an error: it does not know -$v"; return 1; }
         o=-$v; [[ ${l#*/} ]] && { o=${l#*/}; o=--${o%%:*}; }
-        if [[ ${l%%/*} == *: ]]; then
+        if [[ ${l%%/*} == *:: ]]; then o+="=$w" w=
+        elif [[ ${l%%/*} == *: ]]; then
           [[ $w ]] || { (( ++i < ${#r[@]} )) || { _owl_fails "-$v needs a word after it"; return 1; }; w=${r[i]}; }
           o+="=$w" w=
         fi
@@ -182,6 +183,24 @@ _owl_hidden() { # a name that seems not to be there: or may you only not look? T
 _owl_missing() { # a name that is not there: is it a pattern that matched nothing?
   _owl_hidden "$1" && return
   if [[ ! $1 ]]; then _owl_fails "an empty name does not exist"; elif [[ $1 == *[*?[]* ]]; then _owl_fails "nothing matches $1"; else _owl_fails "$1 does not exist"; fi
+}
+_owl_opens() { # names... : files that a command opens for writing before it does anything else. Fails at the first one it cannot open
+  local f d l=() keys=() bad=
+  for f in "$@"; do
+    [[ $f == /dev/std@(out|err) ]] && continue
+    if [[ -L $f ]]; then [[ -e $f ]] || { why="$f is a broken link"; return 1; }; f=$(realpath -- "$f"); f=${f#"$PWD"/}; fi
+    d=.; [[ $f == */* ]] && d=${f%/*} && d=${d:-/}
+    if [[ ! $f ]]; then bad="a file to write to has no name"
+    elif [[ ! -d $d ]]; then _owl_hidden "$d" && return 1; bad="there is no folder $d"
+    elif [[ -d $f ]]; then bad="$f is a folder"
+    elif [[ -c $f || -b $f || -p $f ]]; then continue
+    elif [[ $root && ! -x $d ]]; then why="you may not look inside $d"; return 1
+    elif [[ ! $root ]] && { [[ ! -x $d ]] || { [[ -e $f ]] && [[ ! -w $f ]]; } || { [[ ! -e $f ]] && [[ ! -w $d ]]; }; }; then bad="you may not write to $f"; fi
+    [[ $bad ]] && break; l+=("$f")
+  done
+  _owl_once "${l[@]}" || return
+  for f in "${reply[@]}"; do if [[ -e $f ]]; then over+=("$f"); else make+=("$f"); fi; done
+  [[ ! $bad ]] || { _owl_fails "$bad, so $cmd stops"; return 1; }
 }
 _owl_empty() { [[ -z $(find "${1/#-/./-}" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null) ]]; }
 
@@ -492,7 +511,7 @@ _owl_command() { # separator words... : one command from the line
         if [[ $outside ]]; then
           if type -P cd >/dev/null; then last=ok; else _owl_fails "cd is built into bash, so $outside cannot run it"; fi
         elif [[ $sep == @('|'|'&'|'|&') ]]; then :
-        elif builtin cd -- "${reply[0]}" &>/dev/null; then last=ok
+        elif builtin cd -- "${reply[0]}" &>/dev/null; then last=ok went=1
         elif [[ -d ${reply[0]} ]]; then _owl_fails "you may not open ${reply[0]}"
         else _owl_fails "there is no folder ${reply[0]}"; fi ;;
       true | : | echo | printf) last=ok ;;
@@ -553,7 +572,7 @@ _owl_redirect() { # operator word
   if [[ ! -e $w ]]; then make+=("$w")
   elif [[ $op == '>>' ]]; then chg+=("$w"); what='the end of'; _owl_mark
   elif [[ -o noclobber && $op != *'|' ]]; then _owl_dead "noclobber is on and $w exists"
-  else over+=("$w"); note+=("> empties the file first"); fi
+  else over+=("$w"); [[ " ${note[*]}" == *" > empties the file first"* ]] || note+=("> empties the file first"); fi
 }
 _owl_dead() { # reason : bash cannot open the file, so the whole command never starts
   del=("${del[@]:0:n[0]}" "${del[@]:m[0]}") over=("${over[@]:0:n[1]}" "${over[@]:m[1]}") make=("${make[@]:0:n[2]}" "${make[@]:m[2]}") chg=("${chg[@]:0:n[3]}" "${chg[@]:m[3]}") ways=("${ways[@]:0:n[3]}" "${ways[@]:m[3]}")
@@ -561,6 +580,17 @@ _owl_dead() { # reason : bash cannot open the file, so the whole command never s
   _owl_inside; _owl_fails "$1, so ${cmd:-this} will not run"; dead=1                           # bash runs $(...) before it opens the file
 }
 
+_owl_merge() { # a file that several parts of the line write is still one file, as in tee a < b | cat >> a
+  local i n=${#over[@]} m=${#make[@]} x=() y=() z=() s=() keys=(); local -A seen=()
+  (( n + m + ${#chg[@]} > 1 )) || return; _owl_once "${over[@]}" "${make[@]}" "${chg[@]}" || return
+  for i in "${!over[@]}"; do [[ ${seen[/${keys[i]}]} ]] || x+=("${over[i]}"); seen[/${keys[i]}]=1; done
+  for i in "${!make[@]}"; do [[ ${seen[/${keys[n+i]}]} ]] || y+=("${make[i]}"); seen[/${keys[n+i]}]=1; done
+  for i in "${!chg[@]}"; do
+    [[ ${seen[/${keys[n+m+i]}]} && ${ways[i]} == 'the '@(end|text)' of' || ${seen[${ways[i]}/${keys[n+m+i]}]} ]] && continue
+    seen[${ways[i]}/${keys[n+m+i]}]=1 z+=("${chg[i]}") s+=("${ways[i]}")
+  done
+  over=("${x[@]}") make=("${y[@]}") chg=("${z[@]}") ways=("${s[@]}")
+}
 _owl_main() {
   local seg=() args=() flags=() reply=() found=() del=() over=() make=() chg=() ways=() moved=() back=() warn=() note=() blind=() empty=() grave=() top=() old=() new=()
   local -A kind=() size=() swap=()
@@ -569,7 +599,7 @@ _owl_main() {
   for w in find stat diff sed tar git lsblk realpath ps pgrep command_not_found_handle; do
     declare -F "$w" >/dev/null && { mine+=" $w "; unset -f "$w"; }    # look things up with the real tools
   done
-  local why= what= sudo= flat= walk= stay_on= more=0 lines=0 sample= i n=${#OWL_TOK[@]} steps=0 frozen= root= human= last=ok last_before=ok prev= count i0 who= at_end=
+  local why= what= sudo= flat= walk= stay_on= more=0 lines=0 sample= i n=${#OWL_TOK[@]} steps=0 frozen= root= human= last=ok last_before=ok prev= count i0 who= at_end= went=
   for (( i = 0; i <= n; i++ )); do
     w=${OWL_TOK[i]-;}; [[ $w == '#'* ]] && { i=$n; w=';'; }            # a comment ends the line
     case $w in
@@ -587,6 +617,7 @@ _owl_main() {
       *) seg+=("$w") ;;
     esac
   done
+  (( steps > 1 )) && [[ ! $why && ! $went ]] && _owl_merge                # after a cd, the same name can be another file
   _owl_count; (( more && count + ${#note[@]} == 0 )) && [[ ! $why ]] && why="some of these files could not be read"
   (( steps > 1 && count > ${#blind[@]} )) && note+=("each part is judged on your files as they are now")
   (( more )) && [[ $sudo ]] && note+=("this runs with sudo, so there may be more than I can see")

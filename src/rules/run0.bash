@@ -35,6 +35,6 @@ _owl_run0() {
     via-shell/i shell-prompt-prefix/n: lightweight/n: area/M: empower/M reset-timestamp/k remove-timestamp/K validate/v' || { _owl_ended; return; }
   [[ $opts == *[hV]* ]] && { ended=ok rest=(); return 0; }
   w=${opts//[!giMxkKv]/}; [[ $w ]] && { why="an option of run0 here is not covered yet"; return 1; }
-  [[ $opts == *E* ]] && fresh=2; user=${val[u]-root}; _owl_user "$user" || { _owl_ended; return; }; [[ $uid != 0 ]] && goes=home; [[ $opts == *D* ]] && goes=${val[D]}
+  [[ $opts == *E* ]] && fresh=2; unit=1 user=${val[u]-root}; _owl_user "$user" || { _owl_ended; return; }; [[ $uid != 0 ]] && goes=home; [[ $opts == *D* ]] && goes=${val[D]}
   return 0
 }

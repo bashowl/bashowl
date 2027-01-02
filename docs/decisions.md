@@ -198,3 +198,11 @@ One line for each choice, newest last.
 - Behind `sudo` nobody can ask that for root. So where a file or a folder on the way to it may belong to somebody the container doesn't know, there is no preview.
 - In such a container, root gets into every folder whose owner and group the container knows, whatever its permissions say. Linux keeps root out of the others.
 - Where root lacks one of its usual rights, as in a container started with `--cap-drop`, commands that touch files of others, and `chown`, get no preview.
+- Behind sudo and the like, `tar` with a name in a folder you may not look into can find nothing there, as with `src/*`, which your shell then passes on as it stands. So what comes after a `&&` or `||` gets no preview, and neither does `--remove-files`.
+- `tar x --no-overwrite-dir` gets no preview for a folder with a setgid or sticky bit, or one that is open to more people than your umask allows: Debian's tar takes that off, Ubuntu's and Fedora's don't.
+- When `tar` packs with gzip or the like and stops halfway, as with `-C nofolder`, it may have made the archive by then or not. So there is no preview.
+- `tar -U` with a `./` in the archive gets no preview where the folder you are in would get other permissions: Debian's tar sets them, Ubuntu's and Fedora's don't.
+- Behind sudo, a folder that seems not to be there may only be out of your sight. So no rule says "there is no folder X" before it has asked `_owl_hidden`, and the preview says that you may not look there.
+- When somebody else runs `rm` or `find -delete`, a folder they may open and you may not, or the other way round, decides whether it ends well. There, the preview says so instead of guessing.
+- `&` in the code behind `run0` gets no preview: run0 ends whatever still runs once the shell is done, and nobody knows how far that got.
+- `rm -r` of a folder that you can only list, not enter, gets no preview when whoever runs it may not change what is in it. An empty one can go.

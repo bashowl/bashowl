@@ -650,14 +650,14 @@ _owl_redirect() { # operator word
   (( ${#reply[@]} == 1 )) || { why="$w is not a single file name"; return; }
   w=${reply[0]}; lost=$base_lost; [[ $lost ]] && _owl_lost "$w" && return
   if [[ $op == '<' ]]; then
-    if [[ ! -e $w ]]; then                                                 # unless an earlier > has just made it
+    if [[ ! -e $w ]]; then (( me != EUID )) && _owl_hidden "$w" && return  # unless an earlier > has just made it
       _owl_once "$w" "${opened[@]}" || return; for p in "${keys[@]:1}"; do [[ $p == "${keys[0]}" ]] && return; done; _owl_dead "$w does not exist"
     elif ! _owl_may r "$w"; then _owl_dead "${base_login:-you} may not read $w${wrapped:+, and $wrapped does not cover the < part}"; fi
     return
   fi
   if [[ -d $w ]]; then _owl_dead "$w is a folder"; return; fi
   [[ -c $w || -b $w || -p $w || $w == /dev/* ]] && return
-  if [[ $w == */* && ! -d ${w%/*}/ ]]; then _owl_dead "there is no folder ${w%/*}"; return; fi
+  if [[ $w == */* && ! -d ${w%/*}/ ]]; then (( me != EUID )) && _owl_hidden "$w" && return; _owl_dead "there is no folder ${w%/*}"; return; fi
   if [[ -L $w ]]; then [[ -e $w ]] || { why="$w is a broken link"; return; }; w=$(realpath -- "$w"); w=${w#"$PWD"/}; fi
   d=.; [[ $w == */* ]] && d=${w%/*} && d=${d:-/}
   [[ -e $w ]] || (( base_me == EUID )) || { _owl_hidden "$w" && return; }
@@ -686,7 +686,9 @@ _owl_redirect() { # operator word
   if [[ ! -e $w ]]; then make+=("$w")
   elif [[ $op == '>>' ]]; then chg+=("$w"); what='the end of'; _owl_mark
   elif [[ -o noclobber && $op != *'|' ]]; then _owl_dead "noclobber is on and $w exists"
-  else over+=("$w"); [[ " ${note[*]}" == *" > empties the file first"* ]] || note+=("> empties the file first"); fi
+  else
+    if [[ -f $w && ( -u $w || -g $w && -x $w ) ]] && _owl_load chmod && { (( base_me )) || _owl_weak; }; then local dropped=1 drops=$w; _owl_dropped; fi
+    over+=("$w"); [[ " ${note[*]}" == *" > empties the file first"* ]] || note+=("> empties the file first"); fi
 }
 _owl_dead() { # reason : bash cannot open the file, so the whole command never starts
   del=("${del[@]:0:n[0]}" "${del[@]:m[0]}") over=("${over[@]:0:n[1]}" "${over[@]:m[1]}") make=("${make[@]:0:n[2]}" "${make[@]:m[2]}") chg=("${chg[@]:0:n[3]}" "${chg[@]:m[3]}") ways=("${ways[@]:0:n[3]}" "${ways[@]:m[3]}")
@@ -709,6 +711,7 @@ _owl_walk_line() { # words... : every command of a line
   local tok=("$@") n=$# i w seg=() prev= i0
   for (( i = 0; i <= n; i++ )); do
     w=${tok[i]-;}; [[ $w == '#'* ]] && { i=$n; w=';'; }            # a comment ends the line
+    [[ $w == '&' && $unit ]] && (( depth )) && { why="run0 stops what is still running behind the & when the rest is done"; return; }
     case $w in
       ';' | '&&' | '||' | '|' | '|&' | '&' | ';;' | $'\n')
         if [[ $prev == '&&' && $last == fail ]]; then (( ${#seg[@]} )) && note+=("so the part after && will not run")
@@ -716,7 +719,7 @@ _owl_walk_line() { # words... : every command of a line
         elif [[ $prev == @('&&'|'||') && $last == maybe ]]; then why="the part before $prev may end with an error"
         else
           (( i >= n )) && at_end=1
-          _owl_count; i0=$count; _owl_command "$w" "${seg[@]}"; _owl_count
+          (( depth )) || unit=; _owl_count; i0=$count; _owl_command "$w" "${seg[@]}"; _owl_count
           [[ $prev == '||' && $last_before == unknown && $count -gt $i0 ]] && note+=("only if the part before || fails")
         fi
         [[ $prev$w == '|&' ]] && (( ! ${#seg[@]} )) && w='|'                 # |& arrives in two pieces
@@ -735,7 +738,7 @@ _owl_main() {
     declare -F "$w" >/dev/null && { mine+=" $w "; unset -f "$w"; }    # look things up with the real tools
   done
   local why= what= flat= walk= stay_on= more=0 lines=0 sample= steps=0 frozen= human= last=ok last_before=ok count who= at_end= went= acts=
-  local base_me=$EUID base_as= base_root= base_scrub= base_masked= base_login= base_lost= inner= began=$PWD strayed= depth=0 behind=
+  local base_me=$EUID base_as= base_root= base_scrub= base_masked= base_login= base_lost= inner= began=$PWD strayed= depth=0 unit= behind=
   _owl_walk_line "${OWL_TOK[@]}"
   (( steps > 1 )) && [[ ! $why && ! $went ]] && _owl_merge                # after a cd, the same name can be another file
   _owl_count; (( more && count + ${#note[@]} == 0 )) && [[ ! $why ]] && why="some of these files could not be read"
